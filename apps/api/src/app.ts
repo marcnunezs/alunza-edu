@@ -7,6 +7,7 @@ import { NestFactory } from '@nestjs/core';
 import type { INestApplication } from '@nestjs/common';
 import type { NextFunction, Response } from 'express';
 import { json } from 'express';
+import { encodingExists } from 'iconv-lite';
 import { AppModule } from './app.module';
 import { loadConfig } from './config';
 import type { AppConfig } from './config';
@@ -320,6 +321,14 @@ export async function createApp(
     credentials: false,
     maxAge: 600,
   });
+  // Express uses this decoder on the first JSON body. Load it before readiness
+  // so four simultaneous submissions cannot stall on synchronous module I/O.
+  if (
+    config.environment === 'preproduction' &&
+    config.practiceRunnerProvider === 'local-vm' &&
+    !encodingExists('utf-8')
+  )
+    throw new Error('UTF-8 JSON decoder unavailable');
   const standardJson = json({
     limit: '32kb',
     strict: true,

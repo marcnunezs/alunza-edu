@@ -81,7 +81,10 @@ function helpFaultTasks(state) {
   assertLaboratoryTestState(state);
   const url = new URL(state.migrationUrl);
   if (
-    state.projectId !== 'alunza-edu-laboratorio-test' ||
+    ![
+      'alunza-edu-laboratorio-test',
+      'alunza-edu-laboratorio-verification',
+    ].includes(state.projectId) ||
     url.hostname !== '127.0.0.1' ||
     url.port !== '18422'
   )

@@ -17,7 +17,7 @@ import {
 
 const OWNER_VALUE = 'alunza-edu-laboratorio';
 export const OWNER_LABEL = `org.alunza.runner=${OWNER_VALUE}`;
-export const IMAGE_TAG = 'alunza-laboratorio-runner-capsule:imp-03-quickjs-2';
+export const IMAGE_TAG = 'alunza-laboratorio-runner-capsule:imp-03-quickjs-3';
 export const RUNNER_PREFIX = 'alunza-laboratorio-runner-';
 const ownedName = new RegExp(`^/${RUNNER_PREFIX}[a-f0-9-]{36}$`);
 const creationTracker = new CreationTracker();
@@ -208,6 +208,7 @@ export async function runCapsule(input, options = {}) {
             },
             options.probe,
             options.runtime?.runtimeName,
+            options.desktopEnvelope?.parent,
           ),
         },
       );
@@ -236,6 +237,8 @@ export async function runCapsule(input, options = {}) {
       effective.Config?.OpenStdin !== true ||
       effective.Config?.StdinOnce !== true ||
       (options.runtime && h.Runtime !== options.runtime.runtimeName) ||
+      (options.desktopEnvelope &&
+        h.CgroupParent !== options.desktopEnvelope.parent) ||
       h.Memory !== 134217728 ||
       h.MemorySwap !== 134217728 ||
       h.NanoCpus !== 1000000000 ||
@@ -272,7 +275,14 @@ export async function runCapsule(input, options = {}) {
         throw new Error('Execution cancelled before launch');
       const programStart = performance.now();
       const result = await engine.startAttach(name, {
-        input: JSON.stringify(input),
+        input: input.readInput
+          ? async () => {
+              const admitted = await input.readInput();
+              if (admitted.executionId !== input.executionId)
+                throw new Error('Runner execution identity changed');
+              return JSON.stringify(admitted);
+            }
+          : JSON.stringify(input),
         timeoutMs: 30000,
         signal: options.signal,
         observeTiming: options.observeTiming,
@@ -286,19 +296,24 @@ export async function runCapsule(input, options = {}) {
             ? createdId
             : undefined,
         deadlineMs,
-        beforeSend: options.runtime
-          ? async () => {
-              await options.beforeSend?.();
-              if (createdId !== effective.Id)
-                throw new Error('Runner created identity unconfirmed');
-              kernelBoundary = await verifyKernelControls(engine, {
-                engineId: options.runtime.engineId,
-                id: createdId,
-                expectedBoundary: options.expectedBoundary,
-                signal: options.signal,
-              });
-            }
-          : options.beforeSend,
+        afterSend: options.afterSend,
+        beforeSend:
+          options.runtime || options.desktopEnvelope
+            ? async () => {
+                await options.beforeSend?.();
+                if (createdId !== effective.Id)
+                  throw new Error('Runner created identity unconfirmed');
+                if (options.desktopEnvelope)
+                  await options.desktopEnvelope.verify(createdId);
+                if (!options.runtime) return;
+                kernelBoundary = await verifyKernelControls(engine, {
+                  engineId: options.runtime.engineId,
+                  id: createdId,
+                  expectedBoundary: options.expectedBoundary,
+                  signal: options.signal,
+                });
+              }
+            : options.beforeSend,
       });
       programWallMs = performance.now() - programStart;
       acknowledgedExitCode = result.exitCode;
@@ -356,7 +371,11 @@ export async function runCapsule(input, options = {}) {
           cleanupSignal,
           options.observeTiming,
         );
-        cleanupVerified &&= !creationTracker.uncertain(input.executionId);
+        // Overlapping creates have distinct names. Their owner also checks
+        // the whole execution after joining every capsule in close().
+        cleanupVerified &&= options.verifyAttemptOnClose
+          ? !creationTracker.has(name)
+          : !creationTracker.uncertain(input.executionId);
       } catch {
         cleanupVerified = false;
       }

@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { localReproductionTarget } from './local-target.mjs';
 
 // Local bootstrap only. The domain API never creates buckets or policies.
 export async function ensureMaterialsStorage(ctx, state) {
@@ -7,7 +8,13 @@ export async function ensureMaterialsStorage(ctx, state) {
       'alunza-edu-laboratorio',
       'alunza-edu-laboratorio-test',
       'alunza-edu-laboratorio-physical-test',
+      'alunza-edu-laboratorio-demo',
+      'alunza-edu-laboratorio-verification',
+      localReproductionTarget.projectId,
+      'alunza-edu-laboratorio-submit',
+      'alunza-edu-laboratorio-ryzen-pre',
       'alunza-edu-laboratorio-eval',
+      'alunza-edu-laboratorio-local-ai',
     ].includes(ctx.projectId) ||
     state.projectId !== ctx.projectId
   )

@@ -173,6 +173,26 @@ select is((select value->'signal'->'reviewedByName' from review_state where name
 select is(app_private.dashboard_signal('74000000-0000-4000-8000-000000000001',pg_temp.review_id(1),'{}')->'signal'->>'reviewedByName',
  'Academic 2','present read shows the responsible label');
 reset role;
+-- Rollover uses the same registry and boundary operation as the SUBMIT clock
+-- migration. Keep a real review and its evidence on the preceding epoch.
+insert into review_state values ('priorAttemptEpoch',(select to_jsonb(id)
+ from app_private.signal_coverage_epochs where source='ATTEMPT' and ends_at is null));
+select app_private.signal_restart_coverage('ATTEMPT','CLOCK_ROLLOVER_REGRESSION');
+select ok(exists(select 1 from app_private.signal_coverage_epochs
+ where source='ATTEMPT' and to_jsonb(id)=(select value from review_state where name='priorAttemptEpoch')
+ and ends_at is not null),'The preceding capture epoch remains recorded');
+select ok(exists(select 1 from app_private.signal_coverage_epochs e join app_private.signal_capture_registry r using(source)
+ where e.source='ATTEMPT' and e.ends_at is null and e.definition_hash=r.expected_definition_hash
+ and app_private.signal_coverage_at(statement_timestamp(),statement_timestamp(),true)->>'status'='CONTINUOUS'),
+ 'The replacement epoch uses the approved attempt capture definition');
+set local role alunza_app;
+select is(pg_temp.review_signal(),(select value from review_state where name='first'),
+ 'The prior episode replays its original review after the attempt capture epoch changes');
+select is(app_private.dashboard_signal('74000000-0000-4000-8000-000000000001',pg_temp.review_id(1),
+ jsonb_build_object('asOf',(select (value->>'reviewedAt')::timestamptz-interval '1 microsecond' from review_state where name='first')))->'signal',
+ (select value->'signal' from review_state where name='past'),
+ 'The historical episode is still readable with the same evidence before review');
+reset role;
 select is((select count(*)::integer from app_private.signal_reviews where episode_id=pg_temp.review_id(1)),1,'first review is unique');
 select is((select count(*)::integer from app.audit_events where entity_id=pg_temp.review_id(1) and action='SIGNAL_REVIEWED'),1,'replay does not duplicate effective audit');
 select throws_ok($$insert into app.audit_events(organization_id,actor_id,action,entity_type,entity_id,result,correlation_id)

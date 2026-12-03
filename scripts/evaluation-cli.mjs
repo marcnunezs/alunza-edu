@@ -11,7 +11,10 @@ import {
   redactDiagnostics,
 } from './local.mjs';
 import { testContext } from './test-environment.mjs';
-import { evaluationContext } from './evaluation-environment.mjs';
+import {
+  evaluationContext,
+  localAiContext,
+} from './evaluation-environment.mjs';
 import {
   evaluationPlanSchema,
   assertEvaluationReady,
@@ -26,6 +29,12 @@ import {
 } from './evaluation-client.mjs';
 import { prepareEvaluation } from './evaluation-prepare.mjs';
 import { runEvaluation, evaluationReport } from './evaluation-run.mjs';
+function evaluationContextFor(plan) {
+  if (plan.environment === 'TEST') return testContext;
+  return plan.destination.projectId === localAiContext.projectId
+    ? localAiContext
+    : evaluationContext;
+}
 
 export async function authorizeEvaluation({
   plan,
@@ -34,7 +43,7 @@ export async function authorizeEvaluation({
   directory,
 }) {
   const { manifest } = await assertEvaluationReady(plan, prepared);
-  const ctx = plan.environment === 'TEST' ? testContext : evaluationContext;
+  const ctx = evaluationContextFor(plan);
   if (state.projectId !== ctx.projectId)
     throw new EvaluationError('MAINTENANCE_DESTINATION_MISMATCH');
   assertLocalDatabase(state.migrationUrl, ctx.dbPort);
@@ -63,10 +72,53 @@ export async function authorizeEvaluation({
   });
   await db.connect();
   try {
+    await db.query('BEGIN');
+    if (ctx === localAiContext) {
+      // Serialize authorizations and count unfinished grants at their full reserve.
+      await db.query(
+        "SELECT pg_advisory_xact_lock(hashtext('local-ai-delivery-budget'))",
+      );
+      const reused = prepared.cases.filter((entry) => entry.previousBindingId);
+      if (reused.length) {
+        const changed = await db.query(
+          `
+          SELECT 1 FROM app.feedback_requests
+          WHERE attempt_id=ANY($1::uuid[])
+            AND NOT EXISTS (SELECT 1 FROM app_private.evaluation_runs WHERE id=$2)
+          LIMIT 1
+        `,
+          [reused.map((entry) => entry.binding.attemptId), manifest.runId],
+        );
+        if (changed.rowCount)
+          throw new EvaluationError(
+            'LOCAL_AI_REUSED_ATTEMPT_ALREADY_REQUESTED',
+          );
+      }
+      const prior = await db.query(
+        `
+        SELECT COALESCE(SUM(CASE WHEN r.state IN ('AUTHORIZED','RUNNING')
+          THEN (r.manifest->'globalBudget'->>'maxCostMicroUsd')::numeric
+          ELSE settled.cost END),0)::text AS cost
+        FROM app_private.evaluation_runs r
+        CROSS JOIN LATERAL (
+          SELECT COALESCE(SUM(CASE WHEN c.state='COMPLETED' THEN COALESCE(c.observed_cost,c.reserved_cost)
+            ELSE GREATEST(COALESCE(c.observed_cost,0),c.reserved_cost) END),0) AS cost
+          FROM app_private.ai_call_receipts c WHERE c.run_id=r.id
+        ) settled WHERE r.provider='AZURE' AND r.id<>$1`,
+        [manifest.runId],
+      );
+      if (
+        BigInt(prior.rows[0].cost) +
+          BigInt(manifest.globalBudget.maxCostMicroUsd) >
+        5_000_000n
+      )
+        throw new EvaluationError('LOCAL_AI_TOTAL_BUDGET_EXCEEDED');
+    }
     const result = await db.query(
       'SELECT app_private.evaluation_authorize($1::jsonb,$2) AS run',
       [JSON.stringify(manifest), sha256(credential.capability)],
     );
+    await db.query('COMMIT');
     await privateJson(join(directory, 'authorized-manifest.json'), manifest);
     return {
       runId: manifest.runId,
@@ -79,6 +131,7 @@ export async function authorizeEvaluation({
       providerCalls: 0,
     };
   } finally {
+    // Closing the session rolls an incomplete authorization transaction back.
     await db.end();
   }
 }
@@ -135,9 +188,7 @@ export async function evaluationMain(args) {
     options.directory ?? join(root, '.local/eval-runs', runId),
   );
   if (options.mode === 'prepare') {
-    const state = await readState(
-      plan.environment === 'TEST' ? testContext : evaluationContext,
-    );
+    const state = await readState(evaluationContextFor(plan));
     const prepared = await prepareEvaluation({ plan, state, directory, runId });
     return {
       runId: prepared.runId,
@@ -163,9 +214,7 @@ export async function evaluationMain(args) {
       plan,
       prepared,
       directory,
-      state: await readState(
-        plan.environment === 'TEST' ? testContext : evaluationContext,
-      ),
+      state: await readState(evaluationContextFor(plan)),
     });
   if (['status', 'stop', 'report'].includes(options.mode)) {
     const credential = JSON.parse(

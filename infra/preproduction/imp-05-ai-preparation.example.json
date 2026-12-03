@@ -12,7 +12,7 @@
   "candidateFingerprint": null,
   "corpusVersion": "help-evaluation-1",
   "tokenizerVersion": "js-tiktoken-1.0.21-cl100k_base",
-  "queryVersion": "help-query-4",
+  "queryVersion": "help-query-6",
   "authorization": null,
   "priceVersion": null,
   "budgets": null,

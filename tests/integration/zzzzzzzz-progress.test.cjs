@@ -5,7 +5,7 @@ const { URLSearchParams } = require('node:url');
 const pg = require('pg');
 const { createClient } = require('@supabase/supabase-js');
 const contracts = require('@alunza/contracts');
-const { assertLaboratoryTestState } = require('../laboratory-test-state.cjs');
+const { assertIntegrationTestState } = require('../laboratory-test-state.cjs');
 const fixture = require('../../fixtures/foundation/identity.json');
 const [admin, teacher, student] = fixture.users;
 const outsider = fixture.users[5];
@@ -50,10 +50,20 @@ async function submit(index, code = source, key = randomUUID()) {
 
 beforeAll(async () => {
   const state = JSON.parse(readFileSync(process.env.ALUNZA_TEST_STATE, 'utf8'));
-  assertLaboratoryTestState(state);
   base = process.env.ALUNZA_TEST_API_URL;
-  if (base !== 'http://127.0.0.1:4300')
-    throw new Error('Progress requires isolated TEST.');
+  const { submitVerificationTarget } =
+    await import('../../scripts/local-target.mjs');
+  if (state.projectId === submitVerificationTarget.projectId) {
+    const { assertSubmitDatabase } =
+      await import('../e2e/submit-persistence-fixture.mjs');
+    await assertSubmitDatabase(state);
+    if (base !== submitVerificationTarget.apiUrl)
+      throw new Error('La API debe pertenecer al perfil aislado del ensayo.');
+  } else {
+    assertIntegrationTestState(state);
+    if (base !== 'http://127.0.0.1:4300')
+      throw new Error('Progress requires isolated TEST.');
+  }
   pool = new pg.Pool({ connectionString: state.migrationUrl, max: 3 });
   for (const user of [admin, teacher, student, outsider]) {
     const auth = createClient(state.authUrl, state.publishableKey, {
@@ -184,6 +194,83 @@ beforeEach(async () => {
 afterAll(async () => {
   await pool?.end();
 });
+
+test('ALZ-HU-007-E2 · una consulta de actividades inválida conserva la publicación y el avance', async () => {
+  const activityId = ids.activities[0];
+  const attempt = await submit(0);
+  const listPath = `/classes/${ids.class}/activities`;
+  async function readValidViews() {
+    const list = await api(listPath + '?state=PUBLISHED&limit=100');
+    expect(list.status).toBe(200);
+    const publications = contracts.activityListResponseSchema.parse(
+      list.payload,
+    ).data;
+    expect(publications).toHaveLength(3);
+    expect(publications.find((row) => row.id === activityId)).toMatchObject({
+      classId: ids.class,
+      state: 'PUBLISHED',
+    });
+    const view = await progress({ activityId });
+    expect(view.status).toBe(200);
+    const { summary } = contracts.studentProgressResponseSchema.parse(
+      view.payload,
+    ).data;
+    expect(summary).toEqual({
+      completed: 1,
+      required: 1,
+      ratio: 1,
+      evidenceState: 'HAS_EVIDENCE',
+      basisAttemptIds: [attempt.attemptId],
+    });
+    return { publications, summary };
+  }
+  async function readStoredFacts() {
+    const { rows } = await pool.query(
+      `SELECT a.id AS activity, a.state, a.revision, ae.id AS assignment,
+         ae.exercise_version_id AS version, ae.required, t.id AS attempt,
+         t.technical_result->>'diagnosisCode' AS diagnosis, e.id AS event, e.event_type AS type
+       FROM app.activities a JOIN app.activity_exercises ae ON ae.activity_id=a.id
+       LEFT JOIN app.attempts t ON t.activity_exercise_id=ae.id AND t.student_id=$2
+       LEFT JOIN app_private.attempt_events e ON e.attempt_id=t.id
+       WHERE a.class_id=$1 ORDER BY a.id,ae.id,t.id,e.id`,
+      [ids.class, student.id],
+    );
+    return rows;
+  }
+  const before = await readValidViews();
+  const stored = await readStoredFacts();
+  const attempts = stored.filter((row) => row.attempt !== null);
+  expect(attempts.map((row) => row.type).sort()).toEqual([
+    'ATTEMPT_SUBMITTED',
+    'EXECUTION_COMPLETED',
+  ]);
+  for (const row of attempts) {
+    expect(row).toMatchObject({
+      activity: activityId,
+      assignment: ids.assignments[0],
+      state: 'PUBLISHED',
+      required: true,
+      attempt: attempt.attemptId,
+      diagnosis: 'SUCCESS',
+    });
+  }
+  for (const path of [
+    '/classes/clase-invalida/activities',
+    '/activities/actividad-invalida',
+    listPath + '?limit=0',
+    listPath + '?limit=101',
+  ]) {
+    const response = await api(path);
+    expect(response.status).toBe(422);
+    const { error } = contracts.errorResponseSchema.parse(response.payload);
+    expect(error).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      retryable: false,
+    });
+    expect(await readStoredFacts()).toEqual(stored);
+    expect(await readValidViews()).toEqual(before);
+  }
+}, 120000);
 
 test('RF015-E1: 2/3 por asignaciones y conceptos, replay no duplica y fallo conserva logro', async () => {
   const key = randomUUID();

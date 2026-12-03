@@ -14,12 +14,12 @@ import { referenceKey } from './assay';
 import type { AiSettlementObserver } from './settlement';
 import { describeHelpSyntax, HELP_SYNTAX_UNAVAILABLE } from './help-syntax';
 
-export const HELP_QUERY_VERSION = 'help-query-4';
+export const HELP_QUERY_VERSION = 'help-query-6';
 export const HELP_PROMPT_VERSION = 'help-es-1';
 export const HELP_VERIFICATION_PROMPT_VERSION = 'help-review-es-1';
 export const HELP_SCHEMA_VERSION = 'rag-help-1';
 export const HELP_GENERATION_REQUEST_POLICY_VERSION =
-  'help-generation-request-2';
+  'help-generation-request-4';
 export const HELP_LIMITS = Object.freeze({
   queryTokens: 500,
   corpusTokens: 2500,
@@ -287,26 +287,22 @@ export function buildHelpQuery(context: HelpContext): string {
   if (syntax.length !== syntaxLines.length)
     syntax.push('[hechos restantes omitidos]');
   const syntaxAvailable = syntaxLines[0] !== HELP_SYNTAX_UNAVAILABLE;
-  // When syntax is available, keep facts dominant instead of embedding the
-  // narrative and transport/result metadata. A small literal code fragment
-  // retains useful task-specific evidence; it is not an ID or deduplication salt.
+  // The public exercise supplies the topic for retrieval. Structural facts
+  // and a bounded code excerpt distinguish submissions for the same exercise.
   const query = (
     syntaxAvailable
       ? [
-          'Funciones de JavaScript y devolución de valores.',
+          `Enunciado (datos): ${excerpt(value.statement, 100)}`,
           `Conceptos: ${excerpt(value.concepts.slice(0, 8).join('; '), 40, value.concepts.length > 8)}`,
           `Estructura por función:\n${syntax.join('\n')}`,
           `Código JavaScript (datos): ${excerpt(value.code, 32)}`,
         ]
       : [
-          // Unsupported or bounded-out analysis retains the previous representation.
-          // It never rejects otherwise permitted code or invents structural facts.
-          'Material de Programación I en JavaScript para comprender el código y revisar su resultado.',
+          `Enunciado (datos): ${excerpt(value.statement, 100)}`,
+          `Diagnóstico persistido: ${value.diagnosisCode}${value.diagnosisCode === 'SYNTAX_ERROR' ? ' (error de sintaxis al interpretar el programa JavaScript)' : ''}`,
           `Conceptos (datos): ${excerpt(value.concepts.slice(0, 8).join('; '), 40, value.concepts.length > 8)}`,
-          `Hechos sintácticos (sin inferir corrección; return propios excluyen funciones anidadas):\n${syntax.join('\n')}`,
+          `Análisis sintáctico: ${syntax.join('\n')}`,
           `Código JavaScript (datos): ${excerpt(value.code, 100)}`,
-          `Enunciado (datos): ${excerpt(value.statement, 80)}`,
-          `Diagnóstico persistido: ${value.diagnosisCode}`,
           `Infraestructura: ${value.infrastructureStatus}`,
           `Pruebas visibles: ${value.visibleTests.filter(({ passed }) => passed).length} de ${value.visibleTests.length} aprobadas.`,
         ]

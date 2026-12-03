@@ -2,6 +2,7 @@ import catalog from '../../scripts/phase-context.cjs';
 
 const {
   parseE2eArguments,
+  assertE2eProfile,
   contextSpecs,
   contextCaseIds,
   inspectContextCoverage,
@@ -55,6 +56,28 @@ test('historical prefix is exactly 69 distinct cases in ten ordered specs', () =
     expectedCases: 69,
     expectedSpecs: 10,
   });
+});
+
+test('local role verification requires its explicit isolated profile', () => {
+  expect(parseE2eArguments(['--local-roles'])).toEqual({
+    suite: 'local-roles',
+    diagnostics: false,
+  });
+  expect(() =>
+    assertE2eProfile('local-roles', 'local-verification'),
+  ).not.toThrow();
+  for (const profile of [undefined, '', 'test', 'local-demo', 'production'])
+    expect(() => assertE2eProfile('local-roles', profile)).toThrow(
+      'ALUNZA_TEST_PROFILE=local-verification',
+    );
+  for (const args of [
+    ['--local-roles', '--diagnostics'],
+    ['--local-roles', '--governance-phase'],
+    ['--local-roles', '--local-roles'],
+  ])
+    expect(() => parseE2eArguments(args)).toThrow();
+  expect(() => assertE2eProfile('full', undefined)).not.toThrow();
+  expect(() => assertE2eProfile('phase-context', undefined)).not.toThrow();
 });
 test('all attempts remain observable even when the expected latency case fails', () => {
   const result = context();

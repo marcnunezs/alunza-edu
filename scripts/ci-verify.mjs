@@ -15,6 +15,11 @@ const staticEnvironment = publicTestEnvironment({
   authUrl: testContext.authUrl,
   publishableKey: 'sb_publishable_static_configuration_only',
 });
+const destination = {
+  execution: process.env.GITHUB_ACTIONS === 'true' ? 'github-actions' : 'local',
+  projectId: testContext.projectId,
+  testProfile: testContext.localVerification ? 'local-verification' : 'test',
+};
 const steps = [];
 let candidate;
 try {
@@ -120,8 +125,7 @@ try {
     'ci',
     {
       status: 'passed',
-      execution:
-        process.env.GITHUB_ACTIONS === 'true' ? 'github-actions' : 'local',
+      ...destination,
       steps,
     },
     'imp-03-submissions',
@@ -131,8 +135,7 @@ try {
     'ci',
     {
       status: 'failed',
-      execution:
-        process.env.GITHUB_ACTIONS === 'true' ? 'github-actions' : 'local',
+      ...destination,
       steps,
     },
     'imp-03-submissions',
@@ -144,8 +147,7 @@ await report(
   'ci',
   {
     status: process.exitCode === 1 ? 'failed' : 'passed',
-    execution:
-      process.env.GITHUB_ACTIONS === 'true' ? 'github-actions' : 'local',
+    ...destination,
     embeddings: 'explicit-test-double',
     azureRemote: 'not-tested',
     academicAcceptance: 'pending',
@@ -157,8 +159,7 @@ await report(
   'ci',
   {
     status: process.exitCode === 1 ? 'failed' : 'passed',
-    execution:
-      process.env.GITHUB_ACTIONS === 'true' ? 'github-actions' : 'local',
+    ...destination,
     azureRemote: 'not-tested',
     sandboxRemote: 'not-tested',
     academicAcceptance: 'pending',
@@ -171,8 +172,7 @@ await report(
   'ci',
   {
     status: process.exitCode === 1 ? 'failed' : 'passed',
-    execution:
-      process.env.GITHUB_ACTIONS === 'true' ? 'github-actions' : 'local',
+    ...destination,
     increment: 'IMP-06.07',
     azureRemote: 'not-tested',
     sandboxRemote: 'not-tested',

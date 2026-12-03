@@ -8,20 +8,13 @@ import {
   type CaseCostObservation,
 } from './remote-result.js';
 import {
-  imageIdentity,
-  runCapsule,
+  type runCapsule,
   inspectConfiguredDocker,
 } from '../../../infra/runner/capsule.mjs';
 import type {
   DockerRuntimeConfig,
-  DockerRuntimeIdentity,
   PreparedDockerContext,
 } from './docker-prepared.js';
-import type { TimingObserver } from '../../../infra/runner/capsule.mjs';
-import {
-  measureTiming,
-  observeDuration,
-} from '../../../infra/runner/timing.mjs';
 export type {
   TimingEvent,
   TimingObserver,
@@ -135,86 +128,14 @@ export type CapsuleInput = {
 export type CapsuleResult = Awaited<ReturnType<typeof runCapsule>>;
 export interface CapsuleAdapter {
   readonly provider: 'docker' | 'vercel';
-  execute(input: CapsuleInput, signal?: AbortSignal): Promise<CapsuleResult>;
+  execute(
+    input: CapsuleInput,
+    signal?: AbortSignal,
+    hasNextSubmitCase?: boolean,
+  ): Promise<CapsuleResult>;
   close(): Promise<void>;
 }
-export class DockerAdapter implements CapsuleAdapter {
-  readonly provider = 'docker' as const;
-  private image?: string;
-  private readonly admittedImage?: string;
-  private readonly observeTiming?: TimingObserver;
-  private readonly runtime?: DockerRuntimeIdentity;
-  private readonly beforeSend?: () => Promise<void>;
-  private readonly deadlineMs?: number;
-  private kernelBoundary?: string;
-  constructor(
-    options: {
-      image?: string;
-      observeTiming?: TimingObserver;
-      runtime?: DockerRuntimeIdentity;
-      beforeSend?: () => Promise<void>;
-      deadlineMs?: number;
-      expectedBoundary?: string;
-    } = {},
-  ) {
-    if (
-      options.image !== undefined &&
-      !/^sha256:[a-f0-9]{64}$/.test(options.image)
-    )
-      throw new Error('Runner requires immutable local image ID');
-    // The API may pin the immutable image already inspected during this
-    // admission. This instance belongs to one execution; no cross-request TTL.
-    this.admittedImage = options.image;
-    this.observeTiming = options.observeTiming;
-    this.runtime = options.runtime;
-    this.beforeSend = options.beforeSend;
-    this.deadlineMs = options.deadlineMs;
-    this.kernelBoundary = options.expectedBoundary;
-  }
-  async execute(input: CapsuleInput, signal?: AbortSignal) {
-    this.image ??= await measureTiming(
-      this.observeTiming,
-      'imageResolve',
-      async () => this.admittedImage ?? imageIdentity(undefined, signal),
-    );
-    const response = await runCapsule(input, {
-      image: this.image,
-      signal,
-      observeTiming: this.observeTiming,
-      runtime: this.runtime,
-      beforeSend: this.beforeSend,
-      deadlineMs: this.deadlineMs,
-      expectedBoundary: this.kernelBoundary,
-    });
-    // One adapter belongs to one attempt. Bind every cold case to the same
-    // observed executor envelope, including fallback after a prepared pair.
-    this.kernelBoundary ??= response.kernelBoundary;
-    if (this.observeTiming) {
-      observeDuration(
-        this.observeTiming,
-        'hostStartAttach',
-        response.programWallMs,
-      );
-      if (response.containerWallMs !== null)
-        observeDuration(
-          this.observeTiming,
-          'containerWall',
-          response.containerWallMs,
-        );
-      const parsed = packetSchema.safeParse(response.packet);
-      if (parsed.success)
-        observeDuration(
-          this.observeTiming,
-          'supervisor',
-          parsed.data.runtimeMs,
-        );
-    }
-    return response;
-  }
-  async close() {
-    /* Every capsule is removed in runCapsule finally. */
-  }
-}
+export { DockerAdapter } from './docker-adapter.js';
 const returnSchema = z.discriminatedUnion('kind', [
   z
     .object({
@@ -358,10 +279,11 @@ export async function execute(
   const stop = (diagnosis: Diagnosis, reason: TerminationReason) => {
     result.diagnosisCode = diagnosis;
     result.terminationReason = reason;
+    if (reason === 'CANCELLED') result.infrastructureStatus = 'FAILED';
     complete = false;
   };
   try {
-    for (const item of tests) {
+    for (const [index, item] of tests.entries()) {
       if (signal?.aborted) {
         stop('UNKNOWN', 'CANCELLED');
         break;
@@ -379,6 +301,7 @@ export async function execute(
           outputRemaining: LIMITS.outputBytes - result.outputBytes,
         },
         signal,
+        input.mode === 'SUBMIT' && index + 1 < tests.length,
       );
       result.evidence.image = response.image;
       result.evidence.cleanupVerified &&= response.cleanupVerified;

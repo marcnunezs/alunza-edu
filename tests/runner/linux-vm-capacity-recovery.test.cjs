@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { test } = require('node:test');
+const test = globalThis.test ?? require('node:test');
 
 const modulePromise = import('../integration/linux-vm-capacity-recovery.mjs');
 const id = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;

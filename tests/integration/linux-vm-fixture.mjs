@@ -43,7 +43,7 @@ export async function setupLinuxVmFixture({
   campaignId = randomUUID(),
   publish = true,
 }) {
-  testState.assertLaboratoryTestState(state);
+  testState.assertLinuxVmFixtureState(state);
   if (typeof publish !== 'boolean')
     throw new Error('Explicit publication required.');
   const plan = planLinuxVmFixture(campaignId),

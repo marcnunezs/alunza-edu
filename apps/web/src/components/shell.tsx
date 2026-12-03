@@ -37,21 +37,21 @@ export function Shell({ children }: Readonly<{ children: React.ReactNode }>) {
       </a>
       <header className="border-b bg-card">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-5 px-5 py-5 sm:px-8">
-          <Link
-            href="/"
-            className="flex min-h-11 items-center gap-3 rounded-sm"
-            aria-label="Alunza, ir al estado"
-          >
+          <div className="relative flex min-h-11 items-center gap-3">
             <span
               aria-hidden="true"
               className="grid size-11 place-items-center rounded-xl bg-primary font-mono text-xl font-bold text-primary-foreground"
             >
               a.
             </span>
-            <span className="text-2xl font-bold tracking-tight">
+            <Link
+              href="/"
+              className="inline-flex min-h-11 items-center rounded-sm text-2xl font-bold tracking-tight after:absolute after:inset-0"
+            >
               alunza<span className="text-primary">.</span>
-            </span>
-          </Link>
+              <span className="sr-only"> Ir al estado</span>
+            </Link>
+          </div>
           <nav
             aria-label="Navegación principal"
             className="flex flex-wrap items-center gap-1 rounded-lg border bg-background p-1"

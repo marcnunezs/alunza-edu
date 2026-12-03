@@ -25,6 +25,8 @@ import {
   developmentTarget,
   evaluationTarget,
   evaluationWorkspaceDirectory,
+  localAiTarget,
+  localAiWorkspaceDirectory,
 } from './local-target.mjs';
 import { seedAcademic } from './academic-fixture.mjs';
 
@@ -32,12 +34,18 @@ export const evaluationContext = context(
   join(root, evaluationWorkspaceDirectory),
   'evaluation',
 );
-export function buildEvaluationConfig(source) {
+export const localAiContext = context(
+  join(root, localAiWorkspaceDirectory),
+  'local-ai',
+);
+export function buildEvaluationConfig(source, target = evaluationTarget) {
+  if (![evaluationTarget, localAiTarget].includes(target))
+    throw new Error('INVALID_EVALUATION_TARGET');
   if (!source.includes(`project_id = "${developmentTarget.projectId}"`))
     throw new Error('INVALID_EVALUATION_SOURCE');
   let result = source.replace(
     `project_id = "${developmentTarget.projectId}"`,
-    `project_id = "${evaluationTarget.projectId}"`,
+    `project_id = "${target.projectId}"`,
   );
   for (const key of [
     'authPort',
@@ -49,7 +57,7 @@ export function buildEvaluationConfig(source) {
   ])
     result = result.replaceAll(
       new RegExp(`\\b${developmentTarget[key]}\\b`, 'g'),
-      String(evaluationTarget[key]),
+      String(target[key]),
     );
   return result;
 }
@@ -58,8 +66,9 @@ async function ownPath(path) {
   if (resolve(await realpath(path)) !== resolve(path))
     throw new Error('EVALUATION_PATH_LINK');
 }
-export async function prepareEvaluationEnvironment() {
-  const ctx = evaluationContext;
+export async function prepareEvaluationEnvironment(ctx = evaluationContext) {
+  if (ctx !== evaluationContext && ctx !== localAiContext)
+    throw new Error('INVALID_EVALUATION_TARGET');
   await ownPath(join(root, '.local'));
   await ownPath(ctx.projectDir);
   const lockPath = join(ctx.projectDir, '.local-setup.lock');
@@ -85,12 +94,13 @@ export async function prepareEvaluationEnvironment() {
       configPath,
       buildEvaluationConfig(
         await readFile(join(root, 'supabase/config.toml'), 'utf8'),
+        ctx === localAiContext ? localAiTarget : evaluationTarget,
       ),
     );
     // No reset: authorized runs, material versions and receipts survive setup.
     await up(ctx);
     await migrate(ctx);
-    await seed(ctx);
+    await seed(ctx, { academic: false });
     const state = await readState(ctx);
     await seedAcademic(state);
     await writeFile(

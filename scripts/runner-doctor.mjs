@@ -7,6 +7,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
+import { openDesktopEnvelope } from '../infra/runner/desktop-envelope.mjs';
+import { verifyCapsuleInputs } from './runner-image-inputs.mjs';
 const reportPath = new URL(
   '../.local/reports/imp-00-06-08/runner-doctor.json',
   import.meta.url,
@@ -19,6 +21,7 @@ async function report(value) {
 export async function inspectDoctor({
   docker = command,
   identify = imageIdentity,
+  verifyInputs = verifyCapsuleInputs,
   capsule = runCapsule,
 } = {}) {
   let attempted = false;
@@ -38,17 +41,30 @@ export async function inspectDoctor({
         'Runner requires Linux Docker with cgroup v2 memory/swap/pids controllers',
       );
     const image = await identify();
+    const inputSha256 = await verifyInputs(image, docker);
     attempted = true;
-    response = await capsule(
-      {
-        executionId: randomUUID(),
-        code: '',
-        args: [],
-        budgetMs: 3000,
-        outputRemaining: 65536,
-      },
-      { image, probe: 'identity' },
-    );
+    const envelope =
+      process.env.ALUNZA_DESKTOP_ENVELOPE === '1'
+        ? await openDesktopEnvelope()
+        : undefined;
+    try {
+      response = await capsule(
+        {
+          executionId: randomUUID(),
+          code: '',
+          args: [],
+          budgetMs: 3000,
+          outputRemaining: 65536,
+        },
+        {
+          image,
+          probe: 'identity',
+          ...(envelope && { desktopEnvelope: envelope }),
+        },
+      );
+    } finally {
+      await envelope?.close();
+    }
     const packet = response.packet;
     if (
       !packet ||
@@ -88,10 +104,20 @@ export async function inspectDoctor({
     return {
       stage: 'runner:doctor',
       status: 'PASS',
+      ...(envelope && {
+        outer: {
+          cpuQuota: '100000 100000',
+          memoryBytes: 2147483648,
+          swapBytes: 0,
+          verifiedBeforeDispatch: true,
+          removed: true,
+        },
+      }),
       docker: data.ServerVersion,
       os: data.OSType,
       cgroup: data.CgroupVersion,
       image,
+      inputSha256,
       effective: Object.fromEntries(
         ['memory.max', 'memory.swap.max', 'pids.max', 'cpu.max'].map((key) => [
           key,
@@ -110,13 +136,16 @@ export async function inspectDoctor({
       remoteCalls: 0,
       remote: 'NOT_RUN',
     };
-  } catch {
+  } catch (error) {
     return {
       stage: 'runner:doctor',
       status: attempted ? 'FAIL' : 'PENDING',
-      reason: attempted
-        ? 'CAPSULE_EFFECTIVE_LIMITS_OR_IDENTITY_NOT_VERIFIED'
-        : 'LINUX_DOCKER_CGROUP2_AND_PREPARED_IMAGE_REQUIRED',
+      reason:
+        error.message === 'CAPSULE_BUILD_INPUTS_MISMATCH'
+          ? 'CAPSULE_BUILD_INPUTS_MISMATCH'
+          : attempted
+            ? 'CAPSULE_EFFECTIVE_LIMITS_OR_IDENTITY_NOT_VERIFIED'
+            : 'LINUX_DOCKER_CGROUP2_AND_PREPARED_IMAGE_REQUIRED',
       cleanupVerified: response?.cleanupVerified ?? false,
       remoteCalls: 0,
     };

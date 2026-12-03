@@ -5,7 +5,7 @@ import type { AiSettlementObserver } from './settlement';
 import { z } from 'zod';
 import { getEncodingNameForModel } from 'js-tiktoken/lite';
 import type { TiktokenModel } from 'js-tiktoken/lite';
-import type { RagHelp } from '@alunza/contracts';
+import type { RagHelp, SourceRef } from '@alunza/contracts';
 import { azureConfigurationSchema, azureWireSchema } from './azure';
 import {
   HELP_LIMITS,
@@ -123,6 +123,23 @@ const verificationWireSchema = {
   },
 } as const;
 
+function citationSchema(references: readonly SourceRef[]) {
+  const base = azureWireSchema.properties.source_refs;
+  if (!references.length) return base;
+  const items = references.map((ref) => ({
+    ...base.items,
+    properties: Object.fromEntries(
+      base.items.required.map((key) => [
+        key,
+        { type: 'string', enum: [ref[key]] },
+      ]),
+    ),
+  }));
+  // Each branch is one allowed citation. Independent enums per field could
+  // combine the locator of one chunk with a different document's identifiers.
+  return { ...base, items: items.length === 1 ? items[0] : { anyOf: items } };
+}
+
 function observedUsage(
   result: {
     model?: unknown;
@@ -207,6 +224,11 @@ export class AzureHelpAdapter
     )
       throw new HelpBoundaryError('CONTEXT_TOO_LARGE');
     const verification = candidate !== undefined;
+    const schema = verification
+      ? verificationWireSchema
+      : input.kind === 'FEEDBACK'
+        ? feedbackWireSchema
+        : azureWireSchema;
     const maximum = verification
       ? HELP_LIMITS.verificationOutputTokens
       : HELP_LIMITS.generationOutputTokens;
@@ -231,11 +253,21 @@ export class AzureHelpAdapter
         json_schema: {
           name: verification ? 'alunza_help_review' : 'alunza_help',
           strict: true,
-          schema: verification
-            ? verificationWireSchema
-            : input.kind === 'FEEDBACK'
-              ? feedbackWireSchema
-              : azureWireSchema,
+          schema: {
+            ...schema,
+            properties: {
+              ...schema.properties,
+              ...(!verification && {
+                diagnosis_code: {
+                  type: 'string',
+                  enum: [input.context.diagnosisCode],
+                },
+              }),
+              source_refs: citationSchema(
+                candidate?.source_refs ?? input.chunks,
+              ),
+            },
+          },
         },
       },
       max_completion_tokens: maximum,

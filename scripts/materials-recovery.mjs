@@ -5,7 +5,8 @@ import { createClient } from '@supabase/supabase-js';
 import pg from 'pg';
 import { classes } from '../fixtures/demo/academic.mjs';
 import { applicationUrl } from './local.mjs';
-import { testTarget, assertRuntimeTarget } from './local-target.mjs';
+import { assertRuntimeTarget } from './local-target.mjs';
+import { integrationTarget as testTarget } from './integration-target.mjs';
 import materialFaults from '../tests/help-fault-materials.cjs';
 
 class RecoveryAssertion extends Error {}

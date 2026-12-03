@@ -6,7 +6,7 @@ const { createClient } = require('@supabase/supabase-js');
 const pg = require('pg');
 const c = require('@alunza/contracts');
 const fixture = require('../../fixtures/foundation/identity.json');
-const { assertLaboratoryTestState } = require('../laboratory-test-state.cjs');
+const { assertIntegrationTestState } = require('../laboratory-test-state.cjs');
 const {
   setMaterialFault,
   clearMaterialFault,
@@ -68,7 +68,7 @@ async function upload({
     new globalThis.Blob([bytes ?? Buffer.from(text)], { type }),
     name,
   );
-  if (!source) form.set('title', title);
+  if (!source && title !== null) form.set('title', title);
   if (activityId) form.set('activityId', activityId);
   return request(
     source
@@ -96,7 +96,7 @@ async function finished(id, actor = teacher, expected = 'SUCCEEDED') {
 const denied = (response) => expect([403, 404]).toContain(response.status);
 beforeAll(async () => {
   state = JSON.parse(readFileSync(process.env.ALUNZA_TEST_STATE, 'utf8'));
-  assertLaboratoryTestState(state);
+  assertIntegrationTestState(state);
   base = process.env.ALUNZA_TEST_API_URL;
   if (base !== 'http://127.0.0.1:4300') throw new Error('Solo LAB TEST.');
   pool = new pg.Pool({ connectionString: state.migrationUrl, max: 3 });
@@ -327,6 +327,101 @@ test('empty textual content and corrupt PDF leave no active generation and safe 
       expect(failed.latestJob.errorMessage).toBeTruthy();
     } else expect([415, 422]).toContain(result.status);
   }
+});
+
+test('HU-006 E2 · un archivo válido sin título no crea una fuente ni inicia la indexación', async () => {
+  const cls = demo.classes[0].id;
+  const count = async () =>
+    (
+      await pool.query(
+        `SELECT (SELECT count(*)::int FROM app.sources WHERE class_id=$1) AS sources,
+            (SELECT count(*)::int FROM app.material_jobs WHERE class_id=$1) AS jobs,
+            (SELECT count(*)::int FROM app.source_index_generations g
+             JOIN app.sources s ON s.id=g.source_id WHERE s.class_id=$1) AS generations`,
+        [cls],
+      )
+    ).rows;
+  const before = await count();
+  for (const title of [null, '']) {
+    const rejected = await upload({ classId: cls, title });
+    expect(rejected.status).toBe(422);
+    expect(rejected.payload.error.fields).toContainEqual(
+      expect.objectContaining({ field: 'title' }),
+    );
+    expect(await count()).toEqual(before);
+  }
+});
+
+test('HU-020 E4 y HU-025 E4 · archivo rechazado y denegación de lectura conservan la fuente y el índice', async () => {
+  const uploaded = await upload({
+    classId: demo.classes[2].id,
+    actor: teacherB,
+    title: 'Fuente de organización B para control de alcance',
+  });
+  expect(uploaded.status).toBe(202);
+  const source = await finished(uploaded.data.source.id, teacherB);
+  const snapshot = async () =>
+    (
+      await pool.query(
+        `SELECT o.archived_at, s.revision, s.visibility, s.current_version_id,
+            v.id AS version, v.content_hash, v.current_generation_id,
+            g.id AS generation, g.index_status, c.id AS chunk, c.content_hash AS chunk_hash
+     FROM app.sources s JOIN app.organizations o ON o.id=s.organization_id
+       JOIN app.source_versions v ON v.source_id=s.id
+       JOIN app.source_index_generations g ON g.source_version_id=v.id
+       JOIN app.source_chunks c ON c.generation_id=g.id
+     WHERE s.id=$1 ORDER BY v.version,g.generation_number,c.chunk_index`,
+        [source.id],
+      )
+    ).rows;
+  const before = await snapshot();
+  expect(before.length).toBeGreaterThan(0);
+  expect(before[0]).toMatchObject({
+    archived_at: null,
+    index_status: 'READY',
+    current_version_id: source.activeVersion.id,
+  });
+  const org = (
+    await request(`/organizations/${adminB.organizationId}`, { actor: adminB })
+  ).data;
+  const archive = await request(`/organizations/${org.id}/archive`, {
+    method: 'POST',
+    actor: adminB,
+    revision: org.revision,
+    key: randomUUID(),
+    body: { reason: 'Prueba de dependencias activas' },
+  });
+  expect(archive.status).toBe(409);
+  expect(archive.payload.error.code).toBe('DEPENDENCIES_ACTIVE');
+  expect(archive.payload.error.fields.length).toBeGreaterThan(0);
+  expect(await snapshot()).toEqual(before);
+  const deniedRead = await request(
+    `/sources/${source.id}/versions/${source.activeVersion.id}/content`,
+    {
+      actor: teacher,
+    },
+  );
+  denied(deniedRead);
+  expect(deniedRead.payload).not.toHaveProperty('data');
+  expect(JSON.stringify(deniedRead.payload)).not.toContain(source.title);
+  const audit = await pool.query(
+    `SELECT a.actor_id,a.action,a.result,a.safe_changes,
+            m.state AS membership_state,a.organization_id
+       FROM app.audit_events a JOIN app.organization_memberships m
+       ON m.user_id=a.actor_id AND m.organization_id=a.organization_id
+      WHERE a.correlation_id=$1`,
+    [deniedRead.payload.requestId],
+  );
+  expect(audit.rows).toHaveLength(1);
+  expect(audit.rows[0]).toMatchObject({
+    actor_id: teacher.id,
+    membership_state: 'ACTIVE',
+    action: 'material.access_denied',
+    result: 'DENIED',
+    safe_changes: { operation: 'content' },
+  });
+  expect(audit.rows[0].organization_id).not.toBe(org.id);
+  expect(await snapshot()).toEqual(before);
 });
 
 test('actual byte limit accepts exactly 10,000,000 bytes and ignores an untrusted MIME header', async () => {

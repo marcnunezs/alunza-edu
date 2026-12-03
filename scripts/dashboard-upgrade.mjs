@@ -143,7 +143,7 @@ export async function prepareDashboardUpgrade({ ctx, state }) {
     await api.stop();
     await harness.close();
     harness = undefined;
-    await database.onModuleDestroy();
+    await database.onApplicationShutdown();
     database = undefined;
 
     return async function verifyDashboardUpgrade() {
@@ -252,7 +252,7 @@ export async function prepareDashboardUpgrade({ ctx, state }) {
           remoteProvidersUsed: false,
         };
       } finally {
-        await limited?.onModuleDestroy();
+        await limited?.onApplicationShutdown();
         await client.end();
       }
     };
@@ -271,7 +271,7 @@ export async function prepareDashboardUpgrade({ ctx, state }) {
   } finally {
     await api?.stop();
     await harness?.close();
-    await database?.onModuleDestroy();
+    await database?.onApplicationShutdown();
     await owner.end();
   }
 }

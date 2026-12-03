@@ -4,7 +4,6 @@ import {
   AUDIT_EXPORT_MAX_ROWS,
   auditEventSchema,
 } from '@alunza/contracts';
-import type { AuditEvent } from '@alunza/contracts';
 import { ApiError } from '../http/errors';
 
 export const auditCsvHeaders = [
@@ -26,6 +25,7 @@ export function auditExportLimit() {
 }
 export function auditCsvCell(value: string | null): string {
   let text = value ?? '';
+  if (!text || /^[A-Za-z0-9][A-Za-z0-9_. :+-]*$/.test(text)) return `"${text}"`;
   const significant = text.replace(/^[\p{White_Space}\p{Cc}\p{Cf}]*/u, '');
   const dangerous = /^[=+\-@＝＋－＠]/u.test(significant);
   text = text.replace(/[\p{Cc}\p{Cf}]/gu, (character) => {
@@ -35,37 +35,30 @@ export function auditCsvCell(value: string | null): string {
   if (dangerous) text = `texto: ${text}`;
   return `"${text.replaceAll('"', '""')}"`;
 }
-export function auditCsv(events: AuditEvent[]) {
+export function auditCsv(events: readonly unknown[]) {
   if (events.length > AUDIT_EXPORT_MAX_ROWS) throw auditExportLimit();
-  const parts: Buffer[] = [
-    Buffer.from(
-      `\uFEFF${auditCsvHeaders.map(auditCsvCell).join(',')}\r\n`,
-      'utf8',
-    ),
-  ];
-  let length = parts[0]!.length;
+  const header = `\uFEFF${auditCsvHeaders.map(auditCsvCell).join(',')}\r\n`;
+  const parts = [header];
+  let length = Buffer.byteLength(header);
   for (const candidate of events) {
     const event = auditEventSchema.parse(candidate);
-    const row = Buffer.from(
+    // UUIDs and ISO instants now have a validated, CSV-safe alphabet.
+    const row =
       [
-        event.eventId,
-        event.occurredAt,
-        event.actorId,
-        event.action,
-        event.entityType,
-        event.entityId,
-        event.organizationId,
-        event.outcome,
-      ]
-        .map(auditCsvCell)
-        .join(',') + '\r\n',
-      'utf8',
-    );
-    length += row.length;
+        `"${event.eventId}"`,
+        `"${event.occurredAt}"`,
+        `"${event.actorId ?? ''}"`,
+        auditCsvCell(event.action),
+        auditCsvCell(event.entityType),
+        `"${event.entityId ?? ''}"`,
+        `"${event.organizationId}"`,
+        auditCsvCell(event.outcome),
+      ].join(',') + '\r\n';
+    length += Buffer.byteLength(row);
     if (length > AUDIT_EXPORT_MAX_BYTES) throw auditExportLimit();
     parts.push(row);
   }
-  const bytes = Buffer.concat(parts, length);
+  const bytes = Buffer.from(parts.join(''), 'utf8');
   return {
     bytes,
     rowCount: events.length,

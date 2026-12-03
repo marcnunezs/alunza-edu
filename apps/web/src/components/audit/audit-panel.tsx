@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   auditListResponseSchema,
@@ -26,15 +26,18 @@ import { AuditExportPanel } from './audit-export-panel';
 import { useAuditExport } from './use-audit-export';
 import { auditExportInput } from '@/lib/audit-export-operation';
 
-function AuditTime({ value, timezone }: { value: string; timezone: string }) {
+function AuditTime({
+  value,
+  timezone,
+  formatter,
+}: {
+  value: string;
+  timezone: string;
+  formatter: Intl.DateTimeFormat;
+}) {
   return (
     <time dateTime={value} title={value}>
-      {new Intl.DateTimeFormat('es-CL', {
-        dateStyle: 'medium',
-        timeStyle: 'medium',
-        timeZone: timezone,
-      }).format(new Date(value))}{' '}
-      ({timezone})
+      {formatter.format(new Date(value))} ({timezone})
     </time>
   );
 }
@@ -77,6 +80,15 @@ function AuditContent({
     organization.state.status === 'ready'
       ? organization.state.result.body.data.timezone
       : 'UTC';
+  const formatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat('es-CL', {
+        dateStyle: 'medium',
+        timeStyle: 'medium',
+        timeZone: timezone,
+      }),
+    [timezone],
+  );
   function apply(next: AuditFilters) {
     if (exportOperation.locked) return;
     setDraftChanged(false);
@@ -147,7 +159,12 @@ function AuditContent({
             </p>
             <p className="text-sm">
               Corte de consulta:{' '}
-              <AuditTime value={result.asOf} timezone={timezone} />.
+              <AuditTime
+                value={result.asOf}
+                timezone={timezone}
+                formatter={formatter}
+              />
+              .
             </p>
             {result.items.length ? (
               <DashboardTable
@@ -170,7 +187,11 @@ function AuditContent({
                     data-event-id={event.eventId}
                   >
                     <th scope="row" className="min-w-44 font-normal">
-                      <AuditTime value={event.occurredAt} timezone={timezone} />
+                      <AuditTime
+                        value={event.occurredAt}
+                        timezone={timezone}
+                        formatter={formatter}
+                      />
                     </th>
                     <td className="min-w-36 max-w-56 break-all">
                       {event.actorId ?? 'Sin actor identificado'}

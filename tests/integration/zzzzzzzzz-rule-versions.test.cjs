@@ -6,7 +6,7 @@ const { performance } = require('node:perf_hooks');
 const pg = require('pg');
 const { createClient } = require('@supabase/supabase-js');
 const contracts = require('@alunza/contracts');
-const { assertLaboratoryTestState } = require('../laboratory-test-state.cjs');
+const { assertIntegrationTestState } = require('../laboratory-test-state.cjs');
 const fixture = require('../../fixtures/foundation/identity.json');
 const [admin, teacher, student, foreignAdmin, secondAdmin] = fixture.users;
 const sessions = new Map();
@@ -79,7 +79,7 @@ async function auditCount(id, action) {
 
 beforeAll(async () => {
   const state = JSON.parse(readFileSync(process.env.ALUNZA_TEST_STATE, 'utf8'));
-  assertLaboratoryTestState(state);
+  assertIntegrationTestState(state);
   stateForRuleTests = state;
   base = process.env.ALUNZA_TEST_API_URL;
   if (base !== 'http://127.0.0.1:4300')

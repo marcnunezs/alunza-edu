@@ -127,7 +127,7 @@ test('the optional analysis ceiling neither rejects 64KiB student code nor short
   ).not.toThrow();
 });
 
-test('facts keep complete function lines while narrative and result metadata stay outside syntax retrieval', () => {
+test('syntax retrieval keeps complete fact lines and bounded public exercise data', () => {
   const code = Array.from(
     { length: 10 },
     (_, i) =>
@@ -145,11 +145,10 @@ test('facts keep complete function lines while narrative and result metadata sta
     'Función 1: cuerpo de bloque sin instrucciones return propias',
   );
   expect(query).toContain('[hechos restantes omitidos]');
-  expect(query.match(/\[fragmento inicial\]/g)).toHaveLength(2);
+  expect(query.match(/\[fragmento inicial\]/g)).toHaveLength(3);
+  expect(query).toContain('Enunciado (datos): Enunciado público.');
   expect(query).toContain('Código JavaScript (datos):');
-  expect(query).not.toMatch(
-    /Enunciado|Diagnóstico|Infraestructura|Pruebas visibles/,
-  );
+  expect(query).not.toMatch(/Diagnóstico|Infraestructura|Pruebas visibles/);
   const codeFragment = query
     .split('Código JavaScript (datos): ')[1]
     .split('\n[fragmento inicial]')[0];

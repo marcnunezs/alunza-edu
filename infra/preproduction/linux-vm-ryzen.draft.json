@@ -1,0 +1,19 @@
+{
+  "dossier": "docs/work/IMP-03-preproduccion-lenovo-ryzen.md",
+  "target": {
+    "operator": "Laboratorio propio de Alunza",
+    "region": "LAN del laboratorio alunza-lab",
+    "computeProfile": "AMD Ryzen 5 2600 / 12 CPU lógicas / 15.6 GiB / KVM",
+    "privateServiceIdentity": "Lenovo / clave de servicio Ed25519 / alunza-lab / broker local-vm-broker-v1",
+    "privateTransport": "Socket Unix privado de Nest en Lenovo, SSH con clave de host fijada e identidad de servicio restringida por origen, vencimiento y comando forzado al socket fijo del broker en Ryzen.",
+    "independentGuardianIdentity": "alunza-lab / cuenta alunza / proceso guardian por ejecución",
+    "retirementMechanism": "El broker crea un guardián por ejecución. El guardián conserva el bloqueo y las bases, con TTL externo de 60 s y un watchdog que observa su pidfd. El ensayo deberá comprobar retiro y reconciliación al perder API o supervisor.",
+    "inventoryScope": "Inventario y registro de admisiones privados por ventana / Ryzen alunza-lab",
+    "capabilityDossierSha256": "80cae7ddd1fbc64ee6744c888cf9c857b6792da2b472ffbfb9c9469d91b1cdeb",
+    "estimate": {
+      "currency": "CLP",
+      "maximumMinorUnits": null,
+      "maximumDurationSeconds": 1800
+    }
+  }
+}

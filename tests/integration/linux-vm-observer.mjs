@@ -180,7 +180,7 @@ export async function createLinuxVmObserver({
   candidate,
   socketPath,
 }) {
-  testState.assertLaboratoryTestState(state);
+  testState.assertLinuxVmFixtureState(state);
   validateCandidate(candidate);
   assert(actors.length === 8, 'Eight authenticated actors required.');
   const byActor = new Map(actors.map((actor) => [actor.id, actor]));

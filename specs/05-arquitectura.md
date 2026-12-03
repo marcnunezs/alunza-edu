@@ -1,5 +1,7 @@
 # Arquitectura de Alunza
 
+**Entrega vigente del 02/12/2026.** El navegador se conecta por loopback a la web Next.js. La API NestJS, Supabase y Docker se ejecutan en el mismo Lenovo. El perfil de ayuda real llama al recurso Azure OpenAI existente. Las referencias a Vercel y Azure Container Apps documentan el diseño anterior. [Decisión de alcance](00-fuentes-y-decisiones.md) · [Arranque de la aplicación](../docs/guides/desarrollo-local.md).
+
 **Ampliación IMP-03.07, 03/11/2026:** los puertos RUN/SUBMIT seleccionan Docker
 local o Vercel en preproducción. Contexto admitido y recursos remotos se guardan
 en PostgreSQL; los reconciliadores limpian según ese proveedor sin reejecutar
@@ -21,7 +23,7 @@ El [estado actual](../docs/estado-actual.md) reúne la navegación por capacidad
 
 ## Decisiones y distribución implementada
 
-AD-ARQ-001 mantiene Next.js App Router en Vercel, NestJS en Azure Container Apps, Supabase Auth/PostgreSQL/Storage/RLS/pgvector, Vercel Sandbox productivo y Docker local. AD-IA-001 mantiene Azure OpenAI como proveedor inicial de generación y embeddings detrás de interfaces configurables. Los adaptadores existentes y su verificación local no sustituyen la validación de esos destinos.
+La propuesta original de AD-ARQ-001 contemplaba Next.js App Router en Vercel, NestJS en Azure Container Apps, Supabase Auth/PostgreSQL/Storage/RLS/pgvector, Vercel Sandbox productivo y Docker local. La entrega de diciembre utiliza Docker para ejecutar JavaScript. AD-IA-001 mantiene Azure OpenAI como proveedor inicial de generación y embeddings detrás de interfaces configurables.
 
 La aplicación tiene una única API de dominio NestJS. [AppModule.register](../apps/api/src/app.module.ts) compone directamente los controladores, servicios, repositorios, adaptadores y workers. Las carpetas organizan áreas del monolito; no son módulos Nest independientes ni microservicios desplegados. Next.js presenta los flujos por rol, gestiona la sesión y consume contratos públicos; no implementa una segunda API de negocio.
 

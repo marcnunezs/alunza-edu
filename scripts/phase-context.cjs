@@ -38,7 +38,15 @@ const suites = Object.freeze([
   'audit',
   'audit-export',
   'governance-phase',
+  'local-roles',
 ]);
+
+function assertE2eProfile(suite, profile) {
+  if (suite === 'local-roles' && profile !== 'local-verification')
+    throw new Error(
+      '--local-roles requiere ALUNZA_TEST_PROFILE=local-verification; no puede reconstruir LAB TEST.',
+    );
+}
 
 function parseE2eArguments(args) {
   if (!Array.isArray(args) || args.some((arg) => typeof arg !== 'string'))
@@ -101,6 +109,7 @@ function inspectContextCoverage({ specs = [], tests = [] } = {}) {
 }
 
 module.exports = {
+  assertE2eProfile,
   parseE2eArguments,
   contextSpecs,
   contextCaseIds,

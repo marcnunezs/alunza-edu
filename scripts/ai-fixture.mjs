@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { root } from './local.mjs';
-import { testTarget } from './local-target.mjs';
+import { integrationTarget as testTarget } from './integration-target.mjs';
 import {
   sources,
   scope,

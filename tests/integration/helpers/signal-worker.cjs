@@ -3,7 +3,7 @@
 // no fixture result replaces capture, computation, lease renewal or finalization.
 const { readFileSync } = require('node:fs');
 const {
-  assertLaboratoryTestState,
+  assertIntegrationTestState,
 } = require('../../laboratory-test-state.cjs');
 require('reflect-metadata');
 const { loadConfig } = require('../../../apps/api/dist/config.js');
@@ -29,7 +29,7 @@ const waitForRelease = () =>
 
 async function main() {
   const state = JSON.parse(readFileSync(process.env.ALUNZA_TEST_STATE, 'utf8'));
-  assertLaboratoryTestState(state);
+  assertIntegrationTestState(state);
   const { apiEnvironment } = await import('../../../scripts/local.mjs');
   const { testContext } = await import('../../../scripts/test-environment.mjs');
   const config = loadConfig({
@@ -100,14 +100,14 @@ async function main() {
   process.on('disconnect', async () => {
     release?.();
     await worker.onModuleDestroy();
-    await database.onModuleDestroy();
+    await database.onApplicationShutdown();
     process.exit(0);
   });
   send({ type: 'ready' });
 }
 main().catch(async () => {
   send({ type: 'failed', code: 'WORKER_START_FAILED' });
-  await database?.onModuleDestroy();
+  await database?.onApplicationShutdown();
   process.exitCode = 1;
   process.disconnect?.();
 });

@@ -8,6 +8,7 @@ export const remoteOperations = Object.freeze([
   'smoke:web-api',
   'probe:sandbox',
   'probe:ai',
+  'materials:operate',
 ]);
 const uuid = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 const digest = /^[a-z0-9.-]+\/[a-z0-9/_-]+@sha256:[a-f\d]{64}$/;
@@ -76,7 +77,17 @@ function nullableOrigin(value, field) {
 export function validateManifest(value) {
   object(
     value,
-    ['schemaVersion', 'environment', 'remote', 'budget', 'release', 'targets'],
+    [
+      'schemaVersion',
+      'environment',
+      'remote',
+      'budget',
+      'release',
+      'targets',
+      ...(Object.hasOwn(value ?? {}, 'materialsWorker')
+        ? ['materialsWorker']
+        : []),
+    ],
     'root',
   );
   requireValue(
@@ -248,6 +259,31 @@ export function validateManifest(value) {
       4096,
       'targets.azureOpenAi.embeddingDimensions',
     );
+  if (value.materialsWorker != null) {
+    const profile = value.materialsWorker;
+    object(
+      profile,
+      ['authMode', 'embeddingModel', 'configurationId'],
+      'materialsWorker',
+    );
+    requireValue(
+      ['api-key', 'managed-identity'].includes(profile.authMode),
+      'materialsWorker.authMode',
+    );
+    requireValue(
+      [
+        'text-embedding-ada-002',
+        'text-embedding-3-small',
+        'text-embedding-3-large',
+      ].includes(profile.embeddingModel),
+      'materialsWorker.embeddingModel',
+    );
+    requireValue(
+      typeof profile.configurationId === 'string' &&
+        /^[a-zA-Z0-9_.-]{1,128}$/.test(profile.configurationId),
+      'materialsWorker.configurationId',
+    );
+  }
   return JSON.parse(JSON.stringify(value));
 }
 
@@ -327,6 +363,30 @@ export function assertRemoteAuthorization(
     requireValue(
       budget.maxAiRequests >= 2 && budget.maxHttpRequests >= 2,
       'budget.maxAiRequests/maxHttpRequests',
+    );
+  }
+  if (operation === 'materials:operate') {
+    requireValue(manifest.materialsWorker, 'materialsWorker');
+    complete(targets.supabase, 'supabase');
+    const {
+      embeddingDimensions,
+      embeddingDeployment,
+      endpoint,
+      region,
+      resourceId,
+    } = targets.azureOpenAi;
+    requireValue(
+      resourceId && endpoint && region && embeddingDeployment,
+      'targets.azureOpenAi.embeddings',
+    );
+    const { embeddingModel } = manifest.materialsWorker;
+    requireValue(
+      embeddingDimensions > 0 &&
+        embeddingDimensions <=
+          (embeddingModel === 'text-embedding-3-large' ? 3072 : 1536) &&
+        (embeddingModel !== 'text-embedding-ada-002' ||
+          embeddingDimensions === 1536),
+      'targets.azureOpenAi.embeddingDimensions',
     );
   }
   return manifest;

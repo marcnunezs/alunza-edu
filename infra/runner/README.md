@@ -69,6 +69,26 @@ siguen resolviendo la imagen al iniciar su adaptador. La fase privada
 `imageResolve` mide la selección del digest, que puede venir de esta admisión;
 la consulta real de disponibilidad permanece dentro de `submission.inspect`.
 
+### Ensayo local de arranque anticipado en Windows
+
+Con Docker Desktop, `ALUNZA_DESKTOP_ENVELOPE=1` y
+`ALUNZA_DOCKER_LOOKAHEAD=1`, el adaptador local de SUBMIT puede empezar a
+crear una cápsula vacía después de enviar la entrada del caso actual. Puede haber
+una cápsula en espera por intento. Comparte el identificador, la imagen admitida
+y el cgroup exterior con la cápsula activa. El supervisor termina y verifica
+el caso actual antes de entregar los argumentos y los presupuestos restantes
+del siguiente. Los resultados esperados se comparan en el anfitrión.
+
+Si el intento termina antes, el adaptador espera el retiro de la cápsula en
+espera y comprueba la ausencia de contenedores y de creaciones pendientes de ese
+intento antes de cerrar el cgroup. El plazo del intento sigue siendo de 30 s.
+La medición del canal incluye la espera por el nuevo caso. Para comparar tiempos,
+usa el ciclo completo del intento y el tiempo estudiantil acumulado.
+La API de los perfiles locales de Windows activa la anticipación al arrancar.
+El adaptador invocado directamente la habilita con las dos variables indicadas.
+Para volver al arranque secuencial, inicia el proceso con
+`ALUNZA_DOCKER_LOOKAHEAD=0`.
+
 ## Candidato Linux con runtime explícito y pareja preparada
 
 El candidato local de [IMP-03-crun-api-local](../../docs/work/IMP-03-crun-api-local.md)

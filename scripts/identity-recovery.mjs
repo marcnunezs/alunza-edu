@@ -4,7 +4,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { URLSearchParams } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import pg from 'pg';
-import { testTarget, assertRuntimeTarget } from './local-target.mjs';
+import { assertRuntimeTarget } from './local-target.mjs';
+import { integrationTarget as testTarget } from './integration-target.mjs';
 
 const authOptions = {
   auth: {

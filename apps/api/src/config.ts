@@ -4,7 +4,11 @@ import { loadSandboxConfiguration } from './practice/sandbox-config';
 import type { SandboxConfiguration } from './practice/sandbox-config';
 import { loadDockerConfiguration } from './practice/docker-config';
 import type { DockerConfiguration } from './practice/docker-config';
-import { loadLocalVmConfiguration } from './practice/local-vm-config';
+import {
+  dedicatedVmProfileSchema,
+  loadLocalVmConfiguration,
+  matchesDedicatedVmEnvironment,
+} from './practice/local-vm-config';
 import type { LocalVmConfiguration } from './practice/local-vm-config';
 import {
   azureEmbeddingConfigurationFromEnv,
@@ -34,6 +38,7 @@ const webUrl = z.url().refine((value) => {
 });
 
 const environmentSchema = z.object({
+  PRACTICE_VM_PREPRODUCTION_PROFILE: dedicatedVmProfileSchema.optional(),
   ENVIRONMENT: z
     .enum(['local', 'test', 'evaluation', 'preproduction', 'production'])
     .default('local'),
@@ -60,6 +65,7 @@ const environmentSchema = z.object({
   INVITATION_WORKER_ENABLED: z.enum(['true', 'false']).default('false'),
   MATERIALS_WORKER_ENABLED: z.enum(['true', 'false']).default('false'),
   HELP_WORKER_ENABLED: z.enum(['true', 'false']).default('false'),
+  HELP_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
   SIGNALS_WORKER_ENABLED: z.enum(['true', 'false']).default('false'),
   EVALUATION_ENABLED: z.enum(['true', 'false']).default('false'),
   EVALUATION_OPERATIONS_PORT: z.coerce
@@ -127,6 +133,7 @@ export interface AppConfig {
     HelpCalibrationArtifact | VerifiedHelpCalibrationArtifact | null;
   helpCalibrationCorpusHash: string | null;
   helpWorkerEnabled: boolean;
+  helpWorkerConcurrency: number;
   signalsWorkerEnabled: boolean;
   practiceRunnerEnabled: boolean;
   practiceRunnerProvider?: 'docker' | 'vercel' | 'local-vm';
@@ -151,6 +158,17 @@ export class ConfigurationError extends Error {
   }
 }
 
+export function canRecoverExecutions(config: AppConfig): boolean {
+  if (config.environment === 'production') return false;
+  if (config.environment !== 'preproduction') return true;
+  return (
+    (config.practiceRunnerProvider === 'vercel' &&
+      !!config.sandboxConfiguration) ||
+    (config.practiceRunnerProvider === 'local-vm' &&
+      !!config.localVmConfiguration)
+  );
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const result = environmentSchema.safeParse(env);
   if (!result.success) {
@@ -165,6 +183,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   )
     throw new ConfigurationError(['ALUNZA_TEST_DASHBOARD_TIMINGS']);
   const local = ['local', 'test', 'evaluation'].includes(value.ENVIRONMENT);
+  const dedicatedVmProfile =
+    value.PRACTICE_VM_PREPRODUCTION_PROFILE !== undefined;
+  if (dedicatedVmProfile && !matchesDedicatedVmEnvironment(env))
+    throw new ConfigurationError(['PRACTICE_VM_PREPRODUCTION_PROFILE']);
   let localVmConfiguration: LocalVmConfiguration | undefined;
   try {
     localVmConfiguration = loadLocalVmConfiguration(env);
@@ -173,7 +195,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
   if (
     localVmConfiguration &&
-    (!['local', 'test'].includes(value.ENVIRONMENT) ||
+    ((!['local', 'test'].includes(value.ENVIRONMENT) && !dedicatedVmProfile) ||
       value.PRACTICE_RUNNER_PROVIDER !== 'local-vm')
   )
     throw new ConfigurationError(['PRACTICE_LOCAL_VM_CONFIGURATION']);
@@ -190,14 +212,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new ConfigurationError(['PRACTICE_DOCKER_CONFIGURATION']);
   if (value.ENVIRONMENT === 'evaluation') {
     const database = new URL(value.DATABASE_URL);
+    const destination = [
+      { api: 4400, operations: 4401, database: '19422', auth: 19421 },
+      { api: 4460, operations: 4461, database: '26422', auth: 26421 },
+    ].find((profile) => profile.api === value.PORT);
     if (
       value.EVALUATION_ENABLED !== 'true' ||
       value.HOST !== '127.0.0.1' ||
       !['127.0.0.1', 'localhost'].includes(database.hostname) ||
-      database.port !== '19422' ||
-      value.PORT !== 4400 ||
-      value.EVALUATION_OPERATIONS_PORT !== 4401 ||
-      value.SUPABASE_JWT_ISSUER !== 'http://127.0.0.1:19421/auth/v1'
+      !destination ||
+      database.port !== destination.database ||
+      value.EVALUATION_OPERATIONS_PORT !== destination.operations ||
+      value.SUPABASE_JWT_ISSUER !==
+        `http://127.0.0.1:${destination.auth}/auth/v1`
     )
       throw new ConfigurationError(['EVALUATION_ISOLATION']);
   } else if (
@@ -206,6 +233,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   ) {
     throw new ConfigurationError(['EVALUATION_ENABLED']);
   }
+  if (
+    value.HELP_WORKER_CONCURRENCY > 1 &&
+    !(value.ENVIRONMENT === 'evaluation' && value.PORT === 4460)
+  )
+    throw new ConfigurationError(['HELP_WORKER_CONCURRENCY']);
   let azureEmbeddingConfiguration: AzureEmbeddingConfiguration | null = null;
   const generationSpecified = Object.keys(env).some(
     (key) => /^(AI_GENERATION_|AI_VERIFICATION_)/.test(key) && env[key],
@@ -268,16 +300,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         'SANDBOX_CONFIGURATION',
       ]);
     }
-    if (
-      value.PRACTICE_ACTOR_CONCURRENCY !== 1 ||
-      value.PRACTICE_SUBMIT_ACTOR_CONCURRENCY !== 2 ||
-      value.PRACTICE_ORGANIZATION_CONCURRENCY !== 4 ||
-      value.PRACTICE_ACTOR_REQUESTS_PER_MINUTE !== 10
-    )
-      throw new ConfigurationError(['PRACTICE_QUOTAS']);
-  } else if (!local && value.PRACTICE_RUNNER_ENABLED === 'true') {
+  } else if (
+    !local &&
+    !dedicatedVmProfile &&
+    value.PRACTICE_RUNNER_ENABLED === 'true'
+  ) {
     throw new ConfigurationError(['PRACTICE_RUNNER_ENABLED']);
   }
+  if (
+    (value.PRACTICE_RUNNER_PROVIDER === 'vercel' || dedicatedVmProfile) &&
+    (value.PRACTICE_ACTOR_CONCURRENCY !== 1 ||
+      value.PRACTICE_SUBMIT_ACTOR_CONCURRENCY !== 2 ||
+      value.PRACTICE_ORGANIZATION_CONCURRENCY !== 4 ||
+      value.PRACTICE_ACTOR_REQUESTS_PER_MINUTE !== 10)
+  )
+    throw new ConfigurationError(['PRACTICE_QUOTAS']);
   const jwksUrl = new URL(value.SUPABASE_JWKS_URL);
   const dockerLocalJwks =
     local &&
@@ -345,7 +382,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       throw new ConfigurationError(['SUPABASE_URL']);
   }
   let databaseSsl: AppConfig['databaseSsl'] = false;
-  if (!local) {
+  if (!local && !dedicatedVmProfile) {
     const remoteHttps = (input: string) => {
       const url = new URL(input);
       return (
@@ -430,6 +467,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     helpCalibration,
     helpCalibrationCorpusHash: value.HELP_CALIBRATION_CORPUS_SHA256 ?? null,
     helpWorkerEnabled: value.HELP_WORKER_ENABLED === 'true',
+    helpWorkerConcurrency: value.HELP_WORKER_CONCURRENCY,
     signalsWorkerEnabled: value.SIGNALS_WORKER_ENABLED === 'true',
     practiceRunnerEnabled: value.PRACTICE_RUNNER_ENABLED === 'true',
     practiceRunnerProvider: value.PRACTICE_RUNNER_PROVIDER,

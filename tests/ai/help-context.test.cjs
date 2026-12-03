@@ -111,7 +111,7 @@ describe('persisted help context and public result boundary', () => {
       ).toBeLessThanOrEqual(500);
     },
   );
-  test('query v4 retains short code as data while excluding private and result metadata', () => {
+  test('query v6 retains the public exercise and short code while excluding private and result metadata', () => {
     const code = 'function solve(n) { n * 2; return n; }';
     const query = buildHelpQuery({
       ...context,
@@ -128,10 +128,11 @@ describe('persisted help context and public result boundary', () => {
         },
       ],
     });
-    expect(HELP_QUERY_VERSION).toBe('help-query-4');
+    expect(HELP_QUERY_VERSION).toBe('help-query-6');
+    expect(query).toContain('Enunciado (datos): Funciones y retorno');
     expect(query).toContain(code);
     expect(query).not.toMatch(
-      /Pruebas visibles|Diagnóstico persistido|Infraestructura|Enunciado/,
+      /Pruebas visibles|Diagnóstico persistido|Infraestructura/,
     );
     expect(query).not.toContain(context.attemptId);
     expect(query).not.toContain(context.exerciseVersionId);
@@ -157,6 +158,19 @@ describe('persisted help context and public result boundary', () => {
     expect(buildHelpQuery({ ...context, code: 'const x = 1;' })).not.toMatch(
       /falta return|debe devolver|incorrecto/,
     );
+  });
+  test('unparseable code retrieves the public task and its saved syntax diagnosis', () => {
+    const statement =
+      'Revisa el cierre del objeto antes de ejecutar la función.';
+    const query = buildHelpQuery({
+      ...context,
+      statement,
+      code: 'module.exports.solve = v => ({ valor: v ]);',
+      diagnosisCode: 'SYNTAX_ERROR',
+    });
+    expect(query.startsWith('Enunciado (datos): ' + statement)).toBe(true);
+    expect(query).toContain('SYNTAX_ERROR (error de sintaxis');
+    expect(query).not.toContain('return propios');
   });
   test('syntax retrieval ignores visible IDs and counts while generation preserves public results', () => {
     const original = {
@@ -191,8 +205,8 @@ describe('persisted help context and public result boundary', () => {
       });
       expect(query).toContain(`Código JavaScript (datos): ${code}`);
       expect(query).toContain('Conceptos: Variables; Condiciones');
-      expect(query).not.toContain('Enunciado');
-      expect(query).toBe(
+      expect(query).toContain('Enunciado (datos):');
+      expect(query).not.toBe(
         buildHelpQuery({
           ...context,
           statement: 'Una narrativa diferente.',

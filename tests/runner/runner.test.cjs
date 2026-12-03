@@ -155,6 +155,7 @@ test('RUN omits hidden tests', async () => {
   const backend = adapter([capsule(true)]);
   expect((await runner.execute(source, backend)).diagnosisCode).toBe('SUCCESS');
   expect(backend.execute).toHaveBeenCalledTimes(1);
+  expect(backend.execute.mock.calls[0][2]).toBe(false);
 });
 test('a hidden case completed before another timed out is not a complete hidden success', async () => {
   const source = input();
@@ -180,9 +181,21 @@ test('cumulative trusted supervisor time reduces the next case budget', async ()
   source.tests.push({ ...source.tests[0], id: 'second' });
   const first = capsule(true, { programWallMs: 4000 });
   first.packet.runtimeMs = 2000;
+  first.packet.stdout = Buffer.from('test').toString('base64');
+  first.packet.outputBytes = 4;
   const backend = adapter([first, capsule(true, { timedOut: true })]);
   const result = await runner.execute(source, backend);
-  expect(backend.execute.mock.calls[1][0].budgetMs).toBe(1000);
+  expect(backend.execute.mock.calls.map(([, , hasNext]) => hasNext)).toEqual([
+    true,
+    false,
+  ]);
+  expect(backend.execute.mock.calls[1][0]).toEqual({
+    executionId: source.executionId,
+    code: source.code,
+    args: source.tests[1].args,
+    budgetMs: 1000,
+    outputRemaining: 65532,
+  });
   expect(result.diagnosisCode).toBe('TIMEOUT');
   expect(result.allRequiredPassed).toBe(false);
 });
@@ -522,6 +535,7 @@ test('cancellation still precedes OOM and close failure still invalidates its cl
     adapter([capsule(true, { oomKilled: true, cancelled: true })]),
   );
   expect(cancelled.terminationReason).toBe('CANCELLED');
+  expect(cancelled.infrastructureStatus).toBe('FAILED');
   expect(cancelled.runtimeMs).toBe(0);
   const backend = adapter([capsule(true, { oomKilled: true })]);
   backend.close.mockRejectedValue(new Error('private provider detail'));

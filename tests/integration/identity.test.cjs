@@ -1,4 +1,4 @@
-const { assertLaboratoryTestState } = require('../laboratory-test-state.cjs');
+const { assertIntegrationTestState } = require('../laboratory-test-state.cjs');
 /* eslint @typescript-eslint/no-require-imports: "off" */
 const { randomUUID } = require('node:crypto');
 const { URLSearchParams } = require('node:url');
@@ -155,10 +155,9 @@ async function authenticateInvitation(inv) {
 }
 beforeAll(async () => {
   state = JSON.parse(readFileSync(process.env.ALUNZA_TEST_STATE, 'utf8'));
-  assertLaboratoryTestState(state);
+  assertIntegrationTestState(state);
   base = process.env.ALUNZA_TEST_API_URL;
   if (
-    state.projectId !== 'alunza-edu-laboratorio-test' ||
     state.authUrl !== 'http://127.0.0.1:18421' ||
     base !== 'http://127.0.0.1:4300'
   )
@@ -311,6 +310,88 @@ describe('IMP-01 identidad e instituciones reales', () => {
       [org.id],
     );
     expect(active.rows[0].count).toBe(1);
+  });
+  test('HU-021 E2 · un rol fuera del catálogo no crea invitaciones ni cambia la membresía', async () => {
+    const org = await organization();
+    await addMember(org.id, student);
+    const email = `invalid-role-${randomUUID()}@example.test`;
+    const before = await pool.query(
+      'SELECT role,state,revision FROM app.organization_memberships WHERE organization_id=$1 AND user_id=$2',
+      [org.id, student.id],
+    );
+    expect(before.rows).toHaveLength(1);
+    for (const rejected of [
+      await api(`/organizations/${org.id}/invitations`, {
+        method: 'POST',
+        key: randomUUID(),
+        body: { email, role: 'OBSERVADOR' },
+      }),
+      await api(`/organizations/${org.id}/members/${student.id}`, {
+        method: 'PATCH',
+        revision: before.rows[0].revision,
+        body: { role: 'OBSERVADOR' },
+      }),
+    ]) {
+      expect(rejected.status).toBe(422);
+      expect(rejected.error.fields).toContainEqual(
+        expect.objectContaining({ field: 'role' }),
+      );
+    }
+    const after = await pool.query(
+      'SELECT role,state,revision FROM app.organization_memberships WHERE organization_id=$1 AND user_id=$2',
+      [org.id, student.id],
+    );
+    expect(after.rows).toEqual(before.rows);
+    const created = await pool.query(
+      `SELECT (SELECT count(*) FROM app.organization_invitations WHERE email_normalized=$1)::int AS invitations,
+              (SELECT count(*) FROM auth.users WHERE email=$1)::int AS identities`,
+      [email],
+    );
+    expect(created.rows).toEqual([{ invitations: 0, identities: 0 }]);
+  });
+  test('HU-020 E1 · crear, editar y archivar deja tres eventos con actor, entidad y fecha del servidor', async () => {
+    const {
+      rows: [{ start }],
+    } = await pool.query('SELECT clock_timestamp() AS start');
+    const org = await organization();
+    const updated = await api(`/organizations/${org.id}`, {
+      method: 'PATCH',
+      revision: org.revision,
+      body: { name: 'Organización para auditoría local' },
+    });
+    expect(updated.status).toBe(200);
+    const options = {
+      method: 'POST',
+      revision: updated.data.revision,
+      key: randomUUID(),
+      body: { reason: 'Cierre de prueba local' },
+    };
+    const archive = await api(`/organizations/${org.id}/archive`, options);
+    expect(archive.status).toBe(200);
+    const replay = await api(`/organizations/${org.id}/archive`, options);
+    expect(replay.status).toBe(200);
+    expect(replay.data).toEqual(archive.data);
+    const events = await pool.query(
+      `SELECT actor_id, entity_type, entity_id, action, result,
+              occurred_at BETWEEN $2 AND clock_timestamp() AS server_time
+       FROM app.audit_events WHERE organization_id=$1 AND entity_type='organization'
+       ORDER BY occurred_at, id`,
+      [org.id, start],
+    );
+    expect(events.rows).toEqual(
+      [
+        'organization.created',
+        'organization.updated',
+        'organization.archived',
+      ].map((action) => ({
+        actor_id: owner.id,
+        entity_type: 'organization',
+        entity_id: org.id,
+        action,
+        result: 'SUCCEEDED',
+        server_time: true,
+      })),
+    );
   });
   test('HU-021 E1/E3 · deshabilitar una membresía conserva la otra institución y contraseña', async () => {
     const org = await organization();

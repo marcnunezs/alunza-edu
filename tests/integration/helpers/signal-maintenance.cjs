@@ -3,7 +3,7 @@
 // No stored source, snapshot or evaluation is modified by this fault injection.
 const { readFileSync } = require('node:fs');
 const {
-  assertLaboratoryTestState,
+  assertIntegrationTestState,
 } = require('../../laboratory-test-state.cjs');
 require('reflect-metadata');
 const { loadConfig } = require('../../../apps/api/dist/config.js');
@@ -16,7 +16,7 @@ const {
 
 async function main() {
   const state = JSON.parse(readFileSync(process.env.ALUNZA_TEST_STATE, 'utf8'));
-  assertLaboratoryTestState(state);
+  assertIntegrationTestState(state);
   const scope = JSON.parse(process.argv[2]);
   const { apiEnvironment } = await import('../../../scripts/local.mjs');
   const { testContext } = await import('../../../scripts/test-environment.mjs');
@@ -77,7 +77,7 @@ async function main() {
       );
     }
   } finally {
-    await database.onModuleDestroy();
+    await database.onApplicationShutdown();
   }
 }
 main().catch(() => {

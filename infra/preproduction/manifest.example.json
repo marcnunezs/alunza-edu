@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "environment": "preproduction",
+  "materialsWorker": null,
   "remote": {
     "enabled": false,
     "approvedBy": null,

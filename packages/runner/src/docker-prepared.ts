@@ -1,5 +1,5 @@
 import type { CapsuleAdapter, ExecutionInput } from './index.js';
-import { DockerAdapter } from './index.js';
+import { DockerAdapter } from './docker-adapter.js';
 import { validateDockerRuntimeConfig } from '../../../infra/runner/docker-runtime.mjs';
 import {
   prepareDockerCapsule,

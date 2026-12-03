@@ -1,0 +1,13 @@
+name: alunza-edu-laboratorio-reproduction-apps
+
+services:
+  api:
+    image: ${ALUNZA_REPRODUCTION_IMAGE_PREFIX:-alunza-edu-laboratorio-reproduction}-api:local
+    env_file: !override
+      - ../.local/lab-reproduction-workspace/.local/compose.env
+    ports: !override
+      - '127.0.0.1:4360:4000'
+  web:
+    image: ${ALUNZA_REPRODUCTION_IMAGE_PREFIX:-alunza-edu-laboratorio-reproduction}-web:local
+    ports: !override
+      - '127.0.0.1:3360:3000'

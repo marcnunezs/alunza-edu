@@ -595,6 +595,31 @@ test('a quota retry stops when the server revokes the operational run and never 
   );
 });
 
+test.each([
+  ['REQUEST_IN_PROGRESS', '1', 'REQUEST_IN_PROGRESS'],
+  ['VERSION_CONFLICT', '1', 'PRODUCT_HTTP_409'],
+  ['REQUEST_IN_PROGRESS', null, 'PRODUCT_HTTP_409'],
+])(
+  'identifies the repeatable conflict %s with retry header %s',
+  async (code, retry, expected) => {
+    globalThis.fetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: { code } }), {
+        status: 409,
+        headers: retry ? { 'Retry-After': retry } : {},
+      }),
+    );
+    const client = makeClient(
+      await EvaluationJournal.load(
+        join(directory, 'journal.json'),
+        randomUUID(),
+      ),
+    );
+    await expect(
+      client.product(randomUUID(), '/attempts/fixture'),
+    ).rejects.toMatchObject({ code: expected, status: 409 });
+  },
+);
+
 test('product errors are coded without persisting response content or credentials', async () => {
   const journal = await EvaluationJournal.load(
     join(directory, 'journal.json'),

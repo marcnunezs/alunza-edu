@@ -1,5 +1,7 @@
 # Plan progresivo de implementación de Alunza
 
+La entrega vigente se organiza en [cinco fases de cierre en el Lenovo](cierre-local-cinco-fases.md). Los registros siguientes conservan los objetivos y resultados de cada incremento anterior.
+
 **Navegador y capacidad local `.13`, 17/11/2026:** incremento implementado y validado en Ryzen/Chrome: 48/48 pruebas, p95 visible RUN8 4761,700 ms/SUBMIT8 4515,800 ms; capacidad 24 ofertas/ocho admisiones/16 rechazos sin efecto durable; recuperación en ambos puntos de caída. [Registro final y limitaciones operativas](../work/IMP-03-navegador-capacidad-13.md). Se conserva una VM simultánea y los límites originales. Es evidencia local; siguen pendientes RNF remoto, CI integral y aceptación humana, sin cambiar proveedor productivo ni AD-ARQ-001.
 
 **Recorrido HTTP local `.13`, 17/11/2026:** API/Auth/PostgreSQL reales en Ryzen aprobaron 40/40 normales (20 RUN8 y 20 SUBMIT8), con p95 HTTP de 4597,111313/4389,107517 ms. Aprobaron nueve gates funcionales, con 47 VMs nuevas, y un gate adicional de recuperación tras reiniciar la API, con una VM más. Perfil caliente, secuencial y loopback; una VM nueva por admisión efectiva, límites intactos y `local-vm` opt-in local/test. [Estado y evidencia](../work/IMP-03-api-fisica-13.md). Navegador, concurrencia y RNF remoto siguen sin aceptación; AD-ARQ-001 y el proveedor productivo no cambian.

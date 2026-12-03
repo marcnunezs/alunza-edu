@@ -444,6 +444,28 @@ describe('Sandbox public deployment parameters (local rendering only)', () => {
 });
 
 describe('Sandbox plan CLI flags with local in-memory side effects', () => {
+  test('materials requires the workload switch and is independent from the Sandbox campaign', async () => {
+    const manifest = await preparedManifest();
+    manifest.remote.allowedOperations = ['azure:deploy', 'materials:operate'];
+    manifest.materialsWorker = {
+      authMode: 'managed-identity',
+      embeddingModel: 'text-embedding-3-small',
+      configurationId: 'unit-materials-v1',
+    };
+    const invalid = await runCli(manifest, null, ['--materials-worker']);
+    expect(invalid.exitCode).toBe(2);
+    expect(invalid.parameters).toBeUndefined();
+    const enabled = await runCli(manifest, null, [
+      '--workloads',
+      '--materials-worker',
+    ]);
+    expect(enabled.exitCode).toBe(0);
+    expect(enabled.parameters).toMatchObject({
+      materialsWorkerEnabled: { value: true },
+      practiceRunnerEnabled: { value: false },
+    });
+    expect(enabled.loadCampaign).not.toHaveBeenCalled();
+  });
   test('explicit flags render the approved operating mode and rollout', async () => {
     const manifest = await preparedManifest();
     const execution = await runCli(manifest, preparedCampaign(manifest), [

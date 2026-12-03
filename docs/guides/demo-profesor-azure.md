@@ -1,5 +1,10 @@
 # Demo del profesor con Azure — 20/11/2026
 
+Este guion conserva el ensayo Azure07 de noviembre de 2026, sus cuentas y sus archivos de operación privados. La reserva de presentación terminó el 20 de noviembre. Los comandos del expediente pertenecen a la copia del laboratorio que conserva ese estado. Para abrir la demo TEST del repositorio principal, consulta la [guía de desarrollo local](desarrollo-local.md). Los resultados posteriores del proveedor real están en el [informe del 2 de diciembre](../work/entrega-local-ia-2026-12-02.md).
+
+<details>
+<summary>Ver el guion y los procedimientos del ensayo Azure07</summary>
+
 La ayuda real con fuente, su lectura en navegador como alumno y profesor y el
 reintento correcto ya se verificaron en el Lenovo. Este guion usa el expediente
 **Azure07**; el [respaldo TEST](demo-profesor-guion.md)
@@ -83,11 +88,13 @@ Consulta el [diagnóstico y condiciones de recuperación](../work/DEMO-recuperac
 antes de escoger el procedimiento. La recuperación preparada aún debe
 ejecutarla el operador y no acredita que los servicios estén listos.
 
-Abre Docker Desktop y espera a que su motor esté listo. En PowerShell, entra
-en el proyecto:
+El ensayo se inició con Docker Desktop en modo Linux desde la copia que conserva `.local/demo-azure-20261119`. Abre PowerShell dentro de esa copia y verifica el expediente antes de usar sus procedimientos.
 
 ```powershell
-Set-Location -LiteralPath 'C:\Users\Lenovo\Desktop\alunza-edu\alunza-edu-laboratorio'
+Set-Location -LiteralPath (git rev-parse --show-toplevel)
+if (-not (Test-Path -LiteralPath '.local/demo-azure-20261119/operation/Recover-DemoAfterReboot.ps1')) {
+  throw 'Este checkout carece del expediente Azure07 del 20 de noviembre.'
+}
 ```
 
 Si Windows se reinició sin el cierre ordenado, pueden quedar bloqueos de la
@@ -173,3 +180,5 @@ certifica interacción con mouse o teclado. Practica hoy con la actividad de
 ensayo y su ayuda ya guardada.
 Los resultados técnicos se registran en
 [recuperación de fuentes](../work/DEMO-recuperacion-fuentes-2026-11-19.md).
+
+</details>

@@ -1,4 +1,4 @@
-const { assertLaboratoryTestState } = require('../laboratory-test-state.cjs');
+const { assertIntegrationTestState } = require('../laboratory-test-state.cjs');
 /* eslint @typescript-eslint/no-require-imports: "off" */
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
@@ -33,11 +33,10 @@ function assertLocalTestTarget() {
     );
   }
   state = JSON.parse(readFileSync(process.env.ALUNZA_TEST_STATE, 'utf8'));
-  assertLaboratoryTestState(state);
+  assertIntegrationTestState(state);
   apiUrl = process.env.ALUNZA_TEST_API_URL;
   const database = new URL(state.migrationUrl);
   if (
-    state.projectId !== 'alunza-edu-laboratorio-test' ||
     state.authUrl !== 'http://127.0.0.1:18421' ||
     apiUrl !== 'http://127.0.0.1:4300' ||
     !['postgres:', 'postgresql:'].includes(database.protocol) ||
@@ -294,7 +293,12 @@ describe('Real Supabase identity and NestJS access', () => {
           'UPDATE app.profiles SET account_state=$1 WHERE id=$2',
           [accountState, studentA.id],
         );
-        expectError(await api('/api/v1/me', token), 403, 'ACCOUNT_INACTIVE');
+        const denied = await api('/api/v1/me', token);
+        expectError(denied, 403, 'ACCOUNT_INACTIVE');
+        if (accountState === 'DISABLED') {
+          // The parent owns the API process and matches this public request ID to its log.
+          console.log(`HU001_DISABLED_REQUEST=${denied.body.requestId}`);
+        }
         expectError(
           await api(`/api/v1/organizations/${orgA.id}`, token),
           403,
@@ -752,12 +756,9 @@ describe('Real PostgreSQL grants, constraints and RLS', () => {
   });
 
   it('reconciles interrupted archive and membership changes through the isolated fixture seed', async () => {
-    const { context, seed } = await import('../../scripts/local.mjs');
-    const testContext = context(
-      path.resolve(path.dirname(process.env.ALUNZA_TEST_STATE), '..'),
-      true,
-    );
-    expect(testContext.projectId).toBe('alunza-edu-laboratorio-test');
+    const { seed } = await import('../../scripts/local.mjs');
+    const { testContext } = await import('../../scripts/test-environment.mjs');
+    expect(testContext.projectId).toBe(state.projectId);
     expect(testContext.statePath).toBe(
       path.resolve(process.env.ALUNZA_TEST_STATE),
     );

@@ -10,7 +10,10 @@ module.exports.identityTasks = function identityTasks(state) {
   assertLaboratoryTestState(state);
   const target = new URL(state.migrationUrl);
   if (
-    state.projectId !== 'alunza-edu-laboratorio-test' ||
+    ![
+      'alunza-edu-laboratorio-test',
+      'alunza-edu-laboratorio-verification',
+    ].includes(state.projectId) ||
     state.authUrl !== 'http://127.0.0.1:18421' ||
     target.hostname !== '127.0.0.1' ||
     target.port !== '18422'

@@ -4,7 +4,7 @@ const { readFileSync } = require('node:fs');
 const pg = require('pg');
 const { createClient } = require('@supabase/supabase-js');
 const contracts = require('@alunza/contracts');
-const { assertLaboratoryTestState } = require('../laboratory-test-state.cjs');
+const { assertIntegrationTestState } = require('../laboratory-test-state.cjs');
 const fixture = require('../../fixtures/foundation/identity.json');
 const admin = fixture.users[0],
   teacher = fixture.users[1],
@@ -109,15 +109,14 @@ async function asApplication(user, action) {
 }
 beforeAll(async () => {
   state = JSON.parse(readFileSync(process.env.ALUNZA_TEST_STATE, 'utf8'));
-  assertLaboratoryTestState(state);
+  assertIntegrationTestState(state);
   base = process.env.ALUNZA_TEST_API_URL;
-  if (
-    state.projectId !== 'alunza-edu-laboratorio-test' ||
-    base !== 'http://127.0.0.1:4300'
-  )
+  if (base !== 'http://127.0.0.1:4300')
     throw new Error('SUBMIT tests require isolated TEST.');
   pool = new pg.Pool({ connectionString: state.migrationUrl, max: 5 });
   const demo = await import('../../fixtures/demo/academic.mjs');
+  const { seedAcademic } = await import('../../scripts/academic-fixture.mjs');
+  await seedAcademic(state);
   secondStudent = demo.additionalStudents[0];
   for (const user of [admin, teacher, student, outsider, secondStudent]) {
     const auth = createClient(state.authUrl, state.publishableKey, {
@@ -436,9 +435,22 @@ test('RLS y API impiden leer, copiar y alterar intento ajeno incluso en misma cl
   const saved = await api(path());
   expect(saved.status).toBe(201);
   const id = saved.payload.data.attemptId;
+  const malformed = await api('/attempts/no-es-uuid', { method: 'GET' });
+  expect(malformed.status).toBe(422);
+  expect(malformed.payload.error.code).toBe('VALIDATION_FAILED');
+  const missing = await api(`/attempts/${randomUUID()}`, {
+    actor: secondStudent,
+    method: 'GET',
+  });
+  expect(missing.status).toBe(404);
   for (const actor of [secondStudent, teacher, admin, outsider]) {
     const denied = await api(`/attempts/${id}`, { actor, method: 'GET' });
     expect([403, 404]).toContain(denied.status);
+    if (actor === secondStudent) {
+      expect(denied.status).toBe(missing.status);
+      expect(denied.payload.error).toEqual(missing.payload.error);
+      expect(denied.payload).not.toHaveProperty('data');
+    }
     const rows = await asApplication(actor, (client) =>
       client.query('SELECT id FROM app.attempts WHERE id=$1', [id]),
     );
@@ -555,10 +567,41 @@ test('Revocación durante SUBMIT conserva intento pero deniega respuesta y lectu
 }, 45000);
 
 test('DEC002 guarda admitido antes del cierre; historia y replay siguen autorizados', async () => {
+  const exercise = await api(`/exercises/${ids.exercise}`, {
+    actor: teacher,
+    method: 'GET',
+  });
+  expect(exercise.status).toBe(200);
+  const replacement = await api(`/exercises/${ids.exercise}/versions`, {
+    actor: teacher,
+    revision: exercise.payload.data.revision,
+    body: {
+      title: 'Multiplicar',
+      statement: 'Devuelve el producto de los argumentos.',
+      starterCode: 'module.exports.solve=(a,b)=>a*b;',
+      language: 'javascript',
+      entrypoint: 'solve',
+      difficulty: 'BEGINNER',
+      conceptVersionIds: [ids.conceptVersion],
+      tests: [
+        { id: 'producto', visibility: 'visible', args: [2, 3], expected: 6 },
+      ],
+      executionLimits: {
+        memoryBytes: 134217728,
+        runtimeMs: 3000,
+        outputBytes: 65536,
+      },
+    },
+  });
+  expect(replacement.status).toBe(201);
+  expect(replacement.payload.data.id).not.toBe(ids.version);
   const key = randomUUID(),
     code = 'module.exports.solve=()=>{while(true){}};';
   const running = api(path(), { key, code });
   await reservationFor(key);
+  const secondKey = randomUUID();
+  const correction = api(path(), { key: secondKey, code: source });
+  await reservationFor(secondKey);
   const current = await api(`/activities/${ids.activity}`, {
     actor: teacher,
     method: 'GET',
@@ -581,7 +624,23 @@ test('DEC002 guarda admitido antes del cierre; historia y replay siguen autoriza
     saved.payload.data,
   );
   expect((await api(path())).payload.error.code).toBe('ACTIVITY_CLOSED');
-  expect((await api(path(), { method: 'GET' })).payload.data).toHaveLength(1);
+  const corrected = await correction;
+  expect(corrected.status).toBe(201);
+  expect(corrected.payload.data).toMatchObject({
+    exerciseVersionId: ids.version,
+    technicalResult: { diagnosisCode: 'SUCCESS' },
+  });
+  expect(corrected.payload.data.attemptId).not.toBe(
+    saved.payload.data.attemptId,
+  );
+  expect(
+    (await api(path(), { key: secondKey, code: source })).payload.data,
+  ).toEqual(corrected.payload.data);
+  const history = await api(path(), { method: 'GET' });
+  expect(history.payload.data.map((a) => a.attemptId).sort()).toEqual(
+    [saved.payload.data.attemptId, corrected.payload.data.attemptId].sort(),
+  );
+  expect((await progress()).completed).toBe(1);
   expect(
     (await api(`/attempts/${saved.payload.data.attemptId}`, { method: 'GET' }))
       .status,

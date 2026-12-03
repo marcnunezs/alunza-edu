@@ -1,4 +1,4 @@
-const { assertLaboratoryTestState } = require('../laboratory-test-state.cjs');
+const { assertIntegrationTestState } = require('../laboratory-test-state.cjs');
 /* eslint @typescript-eslint/no-require-imports: "off" */
 const { randomUUID } = require('node:crypto');
 const { readFileSync } = require('node:fs');
@@ -147,13 +147,12 @@ function definition() {
 }
 beforeAll(async () => {
   state = JSON.parse(readFileSync(process.env.ALUNZA_TEST_STATE, 'utf8'));
-  assertLaboratoryTestState(state);
+  assertIntegrationTestState(state);
   base = process.env.ALUNZA_TEST_API_URL;
-  if (
-    state.projectId !== 'alunza-edu-laboratorio-test' ||
-    base !== 'http://127.0.0.1:4300'
-  )
+  if (base !== 'http://127.0.0.1:4300')
     throw new Error('Solo entorno aislado académico.');
+  const { seedAcademic } = await import('../../scripts/academic-fixture.mjs');
+  await seedAcademic(state);
   pool = new pg.Pool({ connectionString: state.migrationUrl, max: 3 });
   for (const user of [admin, teacher, student, replacement]) {
     const auth = createClient(state.authUrl, state.publishableKey, {
@@ -379,6 +378,41 @@ test('RF001/002/021/022 valida invitaciones, aísla membresías y revoca al prof
     (await request(`/activities/${draft.id}`, { actor: replacement })).data
       .state,
   ).toBe('PUBLISHED');
+});
+
+test('HU-005 E3 · el profesor no asignado y el estudiante conservan el estado de la publicación', async () => {
+  const classroom = await newClass();
+  await join(classroom);
+  const draft = await newActivity(classroom);
+  const published = (await publish(await newActivity(classroom))).data;
+  for (const [actor, activity, operation] of [
+    [replacement, draft, 'publish'],
+    [student, draft, 'publish'],
+    [student, published, 'close'],
+  ]) {
+    const snapshot = async () => ({
+      activity: (
+        await request(`/activities/${activity.id}`, { actor: teacher })
+      ).data,
+      rows: (
+        await pool.query(
+          `SELECT
+           (SELECT count(*)::int FROM app.attempts WHERE activity_id=$1) AS attempts,
+           (SELECT count(*)::int FROM app.audit_events WHERE entity_id=$1 AND result='SUCCEEDED') AS events`,
+          [activity.id],
+        )
+      ).rows,
+    });
+    const before = await snapshot();
+    expect(before.activity).toEqual(activity);
+    const denied = await request(`/activities/${activity.id}/${operation}`, {
+      actor,
+      method: 'POST',
+      revision: activity.revision,
+    });
+    expect([403, 404]).toContain(denied.status);
+    expect(await snapshot()).toEqual(before);
+  }
 });
 
 test('RF005 fallo de auditoría revierte publicación, revisión, asignaciones y reserva idempotente', async () => {

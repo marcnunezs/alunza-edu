@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { executeDockerObservation } from './submit-docker-observation.mjs';
-import { testTarget } from './local-target.mjs';
+import { integrationTarget as testTarget } from './integration-target.mjs';
 
 export async function submitEnvironmentManifest(
   execute = executeDockerObservation,
+  target = testTarget,
 ) {
   const info = JSON.parse(
     (await execute('docker', ['info', '--format', '{{json .}}'])).stdout,
@@ -15,7 +16,7 @@ export async function submitEnvironmentManifest(
     .filter(Boolean)
     .map((line) => JSON.parse(line));
   const stable = inventory
-    .filter((item) => !item.Names.endsWith(`_${testTarget.projectId}`))
+    .filter((item) => !item.Names.endsWith(`_${target.projectId}`))
     .map(({ ID, Names, Image, State, Status }) => [
       ID,
       Names,
@@ -38,7 +39,7 @@ export async function submitEnvironmentManifest(
       ].includes(item.State)
     )
       throw new Error('Invalid Docker environment observation');
-    const group = item.Names.endsWith(`_${testTarget.projectId}`)
+    const group = item.Names.endsWith(`_${target.projectId}`)
       ? 'test'
       : item.Names.endsWith('_alunza-edu-laboratorio')
         ? 'laboratory'

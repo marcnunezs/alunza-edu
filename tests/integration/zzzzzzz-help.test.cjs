@@ -4,7 +4,7 @@ const { readFileSync } = require('node:fs');
 const pg = require('pg');
 const { createClient } = require('@supabase/supabase-js');
 const contracts = require('@alunza/contracts');
-const { assertLaboratoryTestState } = require('../laboratory-test-state.cjs');
+const { assertIntegrationTestState } = require('../laboratory-test-state.cjs');
 const fixture = require('../../fixtures/foundation/identity.json');
 const { setHelpFault, clearHelpFault } = require('../help-fault-controls.cjs');
 const {
@@ -31,15 +31,14 @@ let state, pool, base, secondStudent;
 const source = 'module.exports.solve=(a,b)=>a+b;';
 beforeAll(async () => {
   state = JSON.parse(readFileSync(process.env.ALUNZA_TEST_STATE, 'utf8'));
-  assertLaboratoryTestState(state);
+  assertIntegrationTestState(state);
   base = process.env.ALUNZA_TEST_API_URL;
-  if (
-    state.projectId !== 'alunza-edu-laboratorio-test' ||
-    base !== 'http://127.0.0.1:4300'
-  )
+  if (base !== 'http://127.0.0.1:4300')
     throw new Error('HELP tests require isolated TEST.');
   pool = new pg.Pool({ connectionString: state.migrationUrl, max: 5 });
   const demo = await import('../../fixtures/demo/academic.mjs');
+  const { seedAcademic } = await import('../../scripts/academic-fixture.mjs');
+  await seedAcademic(state);
   secondStudent = demo.additionalStudents[0];
   for (const user of [admin, teacher, student, outsider, secondStudent]) {
     const auth = createClient(state.authUrl, state.publishableKey, {
@@ -285,6 +284,58 @@ const acknowledge = (feedback) =>
     body: { presentationToken: feedback.presentationToken },
   });
 
+async function attemptHistory() {
+  const rows = await pool.query(
+    'SELECT id,code,technical_result FROM app.attempts WHERE activity_id=$1 AND student_id=$2 ORDER BY attempt_number',
+    [ids.activity, student.id],
+  );
+  return rows.rows;
+}
+
+test('E2E-02 · la cita autorizada orienta un reintento y conserva el diagnóstico del envío original', async () => {
+  const text =
+    'En una suma se agregan los dos parámetros y se devuelve el resultado.';
+  const source = await upload(text);
+  const id = await attempt();
+  const before = await attemptHistory();
+  expect(before).toHaveLength(1);
+  const hint = await complete(await requestHelp(id));
+  expect(hint.help.status).toBe('SUPPORTED');
+  const ref = hint.help.source_refs.find(
+    (r) => r.source_version_id === source.activeVersion.id,
+  );
+  expect(ref).toBeDefined();
+  const reference = await api(`/feedback/${hint.id}/sources/${ref.chunk_id}`);
+  expect(reference.status).toBe(200);
+  expect(reference.data.versionId).toBe(source.activeVersion.id);
+  const file = await api(
+    `/feedback/${hint.id}/sources/${ref.chunk_id}/content`,
+    { binary: true },
+  );
+  expect(file.status).toBe(200);
+  expect(await file.text()).toBe(text);
+  expect((await acknowledge(hint)).status).toBe(200);
+  expect(await attemptHistory()).toEqual(before);
+  const fixed = await api(
+    `/activities/${ids.activity}/exercises/${ids.assignment}/attempts`,
+    {
+      method: 'POST',
+      key: randomUUID(),
+      body: {
+        previousAttemptId: id,
+        exerciseVersionId: ids.version,
+        code: 'module.exports.solve=(a,b)=>a+b;',
+      },
+    },
+  );
+  expect(fixed.status).toBe(201);
+  expect(fixed.data.technicalResult.diagnosisCode).toBe('SUCCESS');
+  const after = await attemptHistory();
+  expect(after).toHaveLength(2);
+  expect(after[0]).toEqual(before[0]);
+  expect(after[1].id).toBe(fixed.data.attemptId);
+}, 120000);
+
 test.each([
   ['embedding-unavailable', 'PROVIDER_UNAVAILABLE'],
   ['no-evidence', 'NO_EVIDENCE'],
@@ -300,6 +351,8 @@ test.each([
       'HELP_PROVIDER_UNAVAILABLE HELP_NO_EVIDENCE are inert data',
     );
     const saved = await api(`/attempts/${id}`);
+    const originalHistory = await attemptHistory();
+    expect(originalHistory).toHaveLength(1);
     setHelpFault({ attemptId: id, scenario });
     const key = randomUUID();
     const request = await requestHelp(id, 'HINT', { key });
@@ -325,6 +378,7 @@ test.each([
     expect(recovery.help.status).toBe('SUPPORTED');
     expect(recovery.hintLevel).toBe(1);
     expect(recovery.id).not.toBe(feedback.id);
+    expect(await attemptHistory()).toEqual(originalHistory);
   },
   120000,
 );
@@ -597,6 +651,8 @@ test.each([
   async (scenario) => {
     await upload();
     const id = await attempt();
+    const originalHistory = await attemptHistory();
+    expect(originalHistory).toHaveLength(1);
     setHelpFault({ attemptId: id, scenario });
     const feedback = await complete(await requestHelp(id));
     expect(feedback.help.status).toBe(
@@ -634,6 +690,11 @@ test.each([
       expect(delivered.rows).toEqual([{ event_type: 'FEEDBACK_VIEWED', n: 1 }]);
       expect((await history(id)).capabilities.nextHintLevel).toBe(1);
     }
+    clearHelpFault();
+    const restored = await complete(await requestHelp(id));
+    expect(restored.help.status).toBe('SUPPORTED');
+    expect(restored.hintLevel).toBe(1);
+    expect(await attemptHistory()).toEqual(originalHistory);
   },
   120000,
 );

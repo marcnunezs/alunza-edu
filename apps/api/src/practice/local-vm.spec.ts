@@ -1,5 +1,8 @@
-import { loadConfig } from '../config';
+import { canRecoverExecutions, loadConfig } from '../config';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { AppConfig } from '../config';
+import dedicatedVmKits from './dedicated-vm-kits.json';
 import { loadLocalVmConfiguration } from './local-vm-config';
 import { validateCleanup, validateVmExecution } from './local-vm-contract';
 import { LocalVmRunnerService } from './local-vm-runner.service';
@@ -31,6 +34,36 @@ const env = {
   PRACTICE_LOCAL_VM_KIT_MANIFEST_SHA256: context.kitManifestSha256,
   PRACTICE_LOCAL_VM_GUEST_SHA256: context.guestSha256,
   PRACTICE_LOCAL_VM_IMAGE: context.image,
+};
+const campaignPins = JSON.parse(
+  readFileSync(
+    resolve(
+      __dirname,
+      '../../../../infra/preproduction/linux-vm-plan.example.json',
+    ),
+    'utf8',
+  ),
+).candidate as {
+  capsuleImageId: string;
+  kitManifestSha256: string;
+  guestSha256: string;
+};
+const dedicated = {
+  ...env,
+  ENVIRONMENT: 'preproduction',
+  PRACTICE_VM_PREPRODUCTION_PROFILE: 'dedicated-ssh-v1',
+  RELEASE_ID: 'a'.repeat(40),
+  HOST: '127.0.0.1',
+  PORT: '4450',
+  APP_ORIGIN: 'http://127.0.0.1:3450',
+  DATABASE_URL: 'postgresql://alunza_app:unit@127.0.0.1:22422/postgres',
+  SUPABASE_JWT_ISSUER: 'http://127.0.0.1:22421/auth/v1',
+  SUPABASE_JWKS_URL: 'http://127.0.0.1:22421/auth/v1/.well-known/jwks.json',
+  PRACTICE_LOCAL_VM_SOCKET: '/tmp/alz-pre29-accept/broker.sock',
+  PRACTICE_LOCAL_VM_HOST_ID: context.hostId,
+  PRACTICE_LOCAL_VM_IMAGE: campaignPins.capsuleImageId,
+  PRACTICE_LOCAL_VM_KIT_MANIFEST_SHA256: campaignPins.kitManifestSha256,
+  PRACTICE_LOCAL_VM_GUEST_SHA256: campaignPins.guestSha256,
 };
 const resource = {
   executionId: id(3),
@@ -181,7 +214,7 @@ function reply() {
     },
   };
 }
-function setup() {
+function setup(environment: AppConfig['environment'] = 'test') {
   const stored = {
     ...resource,
     creationState: 'CONFIRMED',
@@ -224,6 +257,7 @@ function setup() {
     }),
   };
   const config = {
+    environment,
     localVmConfiguration: loadLocalVmConfiguration(env),
   } as AppConfig;
   return {
@@ -278,11 +312,146 @@ describe('local VM configuration and privileged result boundary', () => {
     },
   );
   it.each(['evaluation', 'preproduction', 'production'])(
-    'rejects local VM in %s',
+    'rejects an ordinary local VM configuration in %s',
     (environment) => {
       expect(() => loadConfig({ ...env, ENVIRONMENT: environment })).toThrow();
     },
   );
+  it.each(['false', 'true'])(
+    'recovers pinned resources with dedicated admissions %s',
+    (enabled) => {
+      const config = loadConfig({
+        ...dedicated,
+        PRACTICE_RUNNER_ENABLED: enabled,
+      });
+      expect(config.environment).toBe('preproduction');
+      expect(config.practiceRunnerEnabled).toBe(enabled === 'true');
+      expect(config.localVmConfiguration?.hostId).toBe(
+        dedicated.PRACTICE_LOCAL_VM_HOST_ID,
+      );
+      expect(canRecoverExecutions(config)).toBe(true);
+      expect(config.databaseSsl).toBe(false);
+    },
+  );
+  it.each(Object.entries(dedicatedVmKits))(
+    'accepts only the complete kit identity for %s in dedicated preproduction',
+    (profile, kit) => {
+      const environment = {
+        ...dedicated,
+        PRACTICE_VM_PREPRODUCTION_PROFILE: profile,
+        PRACTICE_LOCAL_VM_KIT_MANIFEST_SHA256: kit.kitManifestSha256,
+        PRACTICE_LOCAL_VM_GUEST_SHA256: kit.guestSha256,
+        PRACTICE_LOCAL_VM_IMAGE: kit.image,
+      };
+      expect(loadConfig(environment).localVmConfiguration).toMatchObject(kit);
+      for (const [otherProfile, other] of Object.entries(dedicatedVmKits)) {
+        if (otherProfile === profile) continue;
+        expect(() =>
+          loadConfig({
+            ...environment,
+            PRACTICE_VM_PREPRODUCTION_PROFILE: otherProfile,
+          }),
+        ).toThrow();
+        expect(() =>
+          loadConfig({
+            ...environment,
+            PRACTICE_LOCAL_VM_GUEST_SHA256: other.guestSha256,
+          }),
+        ).toThrow();
+        expect(() =>
+          loadConfig({
+            ...environment,
+            PRACTICE_LOCAL_VM_KIT_MANIFEST_SHA256: other.kitManifestSha256,
+          }),
+        ).toThrow();
+      }
+      expect(() =>
+        loadConfig({ ...environment, ENVIRONMENT: 'production' }),
+      ).toThrow();
+    },
+  );
+  it.each([
+    '7960b9d37d1f33e59dc313537b599f5b824be853cb3449e13da8441d7b186393',
+    '9a94f180f9aa89c42a1f1d8bdb5536e4a04a9f502edc4d388eaccdc2c59f5edb',
+  ])(
+    'rejects retired fastboot manifest %s and mixed guest identities',
+    (retiredManifest) => {
+      const kit = dedicatedVmKits['dedicated-ssh-fastboot-v1'];
+      const retiredGuest =
+        '98172d76f5b2cb81e75f8c32287edad0b1913502d27db236bcd4a2e5781677f8';
+      const environment = {
+        ...dedicated,
+        PRACTICE_VM_PREPRODUCTION_PROFILE: 'dedicated-ssh-fastboot-v1',
+        PRACTICE_LOCAL_VM_IMAGE: kit.image,
+      };
+      for (const [manifest, guest] of [
+        [retiredManifest, retiredGuest],
+        [retiredManifest, kit.guestSha256],
+        [kit.kitManifestSha256, retiredGuest],
+      ]) {
+        expect(() =>
+          loadConfig({
+            ...environment,
+            PRACTICE_LOCAL_VM_KIT_MANIFEST_SHA256: manifest,
+            PRACTICE_LOCAL_VM_GUEST_SHA256: guest,
+          }),
+        ).toThrow();
+      }
+    },
+  );
+  it.each([
+    { ENVIRONMENT: 'production' },
+    { ENVIRONMENT: 'test' },
+    { ENVIRONMENT: 'evaluation' },
+    { PRACTICE_VM_PREPRODUCTION_PROFILE: undefined },
+    { PRACTICE_VM_PREPRODUCTION_PROFILE: 'unreviewed-kit' },
+    { PRACTICE_RUNNER_PROVIDER: 'docker' },
+    { HOST: '0.0.0.0' },
+    { PORT: '3450' },
+    { APP_ORIGIN: 'http://127.0.0.1' },
+    { ALLOWED_ORIGINS: 'http://127.0.0.1:3450,https://example.invalid' },
+    { DATABASE_URL: 'postgres://postgres:unit@127.0.0.1:22422/postgres' },
+    { DATABASE_URL: 'postgres://alunza_app:unit@127.0.0.1/postgres' },
+    {
+      DATABASE_URL:
+        'postgres://alunza_app:unit@external.invalid:22422/postgres',
+    },
+    {
+      DATABASE_URL:
+        'postgres://alunza_app:unit@127.0.0.1:22422/postgres?options=unsafe',
+    },
+    { SUPABASE_URL: 'https://project.supabase.co' },
+    {
+      SUPABASE_JWKS_URL: 'http://127.0.0.1:20421/auth/v1/.well-known/jwks.json',
+    },
+    { SUPABASE_JWT_ISSUER: 'https://project.supabase.co/auth/v1' },
+    { PRACTICE_LOCAL_VM_KIT_MANIFEST_SHA256: '0'.repeat(64) },
+    { PRACTICE_LOCAL_VM_GUEST_SHA256: '0'.repeat(64) },
+    { PRACTICE_LOCAL_VM_IMAGE: `sha256:${'0'.repeat(64)}` },
+    { PRACTICE_LOCAL_VM_HOST_ID: undefined },
+    { PRACTICE_LOCAL_VM_SOCKET: 'http://127.0.0.1/broker.sock' },
+    { PRACTICE_ORGANIZATION_CONCURRENCY: '6' },
+    { AI_AUTH_MODE: 'azure-cli' },
+    { HELP_WORKER_ENABLED: 'true' },
+    { SUPABASE_SECRET_KEY: 'unit' },
+  ])('rejects a dedicated campaign outside its profile %j', (patch) => {
+    expect(() => loadConfig({ ...dedicated, ...patch })).toThrow();
+  });
+  it('permits moving all dedicated endpoints and the pinned broker without changing code', () => {
+    const config = loadConfig({
+      ...dedicated,
+      PORT: '7001',
+      APP_ORIGIN: 'http://127.0.0.1:7002',
+      SUPABASE_URL: 'http://127.0.0.1:7003',
+      SUPABASE_JWT_ISSUER: 'http://127.0.0.1:7003/auth/v1',
+      SUPABASE_JWKS_URL: 'http://127.0.0.1:7003/auth/v1/.well-known/jwks.json',
+      DATABASE_URL: 'postgres://alunza_app:unit@127.0.0.1:7004/acceptance',
+      PRACTICE_LOCAL_VM_HOST_ID: id(42),
+      PRACTICE_LOCAL_VM_SOCKET: '/run/fixture/relay.sock',
+    });
+    expect(config.localVmConfiguration?.hostId).toBe(id(42));
+    expect(config.practiceRunnerEnabled).toBe(false);
+  });
   it.each([
     { PRACTICE_LOCAL_VM_HOST_ID: undefined },
     { PRACTICE_LOCAL_VM_GUEST_SHA256: 'latest' },
@@ -413,6 +582,35 @@ describe('local VM configuration and privileged result boundary', () => {
 });
 
 describe('single input dispatch and durable retirement', () => {
+  it('reserves clock skew within the remote lease and preserves its cleanup interval', async () => {
+    const { service, client, resources } = setup('preproduction');
+    const permit = authority();
+    await service.execute(input, context, permit);
+    expect(resources.begin).toHaveBeenCalledWith(
+      input.executionId,
+      permit,
+      expect.any(String),
+    );
+    expect(client.call).toHaveBeenCalledWith(
+      '/prepare',
+      expect.objectContaining({
+        normalDeadlineMs: permit.normalDeadlineMs - 250,
+        cleanupDeadlineMs: permit.cleanupDeadlineMs - 250,
+      }),
+      expect.any(Number),
+    );
+  });
+  it('fails closed if there is insufficient time to observe a remote unconfirmed resource', async () => {
+    const { service, resources, client } = setup('preproduction');
+    resources.load.mockResolvedValueOnce({
+      ...resource,
+      cleanupState: 'PENDING',
+      resourceId: null,
+    });
+    expect(await service.cleanup(input.executionId, context, 200)).toBe(false);
+    expect(client.call).not.toHaveBeenCalled();
+    expect(resources.verifyCleanup).not.toHaveBeenCalled();
+  });
   it('commits resource identity and revalidates lease before the sole input-bearing request', async () => {
     const { service, resources, client } = setup();
     const permit = authority();

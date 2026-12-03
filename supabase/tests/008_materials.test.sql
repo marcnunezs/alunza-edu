@@ -111,6 +111,34 @@ set local role alunza_app;
 select pg_temp.as_material_user(3);
 select is((select count(*)::integer from app_private.material_retrieve('84000000-0000-4000-8000-000000000001','87000000-0000-4000-8000-000000000001','test-profile',3,'[1,0,0]'::extensions.vector)),2,'MAT-19b nine closer out-of-scope chunks cannot displace authorized results');
 select ok((select bool_and(source_id=pg_temp.mid('sourceId')) from app_private.material_retrieve('84000000-0000-4000-8000-000000000001','87000000-0000-4000-8000-000000000001','test-profile',3,'[1,0,0]'::extensions.vector)),'MAT-19c source scope is filtered before distance ranking');
+reset role;
+insert into app.source_chunks (
+  organization_id, source_id, source_version_id, generation_id, chunk_index,
+  text, token_count, locator, content_hash, embedding
+)
+select organization_id, source_id, source_version_id, id, n + 1,
+       'Authorized ' || n, 2, 'Test ' || n, repeat('f',64),
+       format('[1,%s,0]', n / 10.0)::extensions.vector
+from app.source_index_generations cross join generate_series(1,6) n
+where id=pg_temp.mid('generationId');
+update app.source_index_generations set chunk_count=8 where id=pg_temp.mid('generationId');
+set local role alunza_app;
+select pg_temp.as_material_user(3);
+select is((
+  select array_agg(r.text order by r.ordinality)
+  from app_private.material_retrieve('84000000-0000-4000-8000-000000000001',
+    '87000000-0000-4000-8000-000000000001','test-profile',3,'[1,0,0]'::extensions.vector)
+    with ordinality as r
+), array['Authorized 1','Authorized 2','Authorized 3','Authorized 4','Authorized 5'],
+  'HU-025 E1 ranks exactly the five closest permitted fragments among eight authorized and nine out of scope');
+reset role;
+delete from app.source_chunks
+where generation_id=pg_temp.mid('generationId') and chunk_index between 2 and 7;
+update app.source_index_generations g set chunk_count=(
+  select count(*) from app.source_chunks c where c.generation_id=g.id
+) where g.id=pg_temp.mid('generationId');
+set local role alunza_app;
+select pg_temp.as_material_user(3);
 select is((select count(*)::integer from app_private.material_retrieve('84000000-0000-4000-8000-000000000001','87000000-0000-4000-8000-000000000001','other-config',3,'[1,0,0]'::extensions.vector)),0,'MAT-19d incompatible configuration is never ranked');
 select pg_temp.as_material_user(2);
 select is((app_private.material_chunks(pg_temp.mid('sourceId'),pg_temp.mid('versionId'),-1,1)->'page'->>'nextCursor'),'0','MAT-19e authorized chunk page uses stable index cursor');

@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { OnModuleInit } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { APP_CONFIG } from '../config';
 import type { AppConfig } from '../config';
@@ -20,13 +22,26 @@ import {
 import { validateCleanup, validateVmExecution } from './local-vm-contract';
 import type { VmResourceIdentity } from './local-vm-contract';
 
+// Private preproduction runs the API and guardian on separate clocks. Reserve
+// transit/skew time inside the existing lease; never extend a broker deadline.
+const remoteClockMarginMs = 250;
+
 @Injectable()
-export class LocalVmRunnerService {
+export class LocalVmRunnerService implements OnModuleInit {
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly client: LocalVmClient,
     private readonly resources: LocalVmResourceRepository,
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    // First-time ESM loading must finish before concurrent admission transactions begin.
+    if (
+      this.config.practiceRunnerEnabled &&
+      this.config.practiceRunnerProvider === 'local-vm'
+    )
+      await import('@alunza/runner');
+  }
 
   async inspect(): Promise<RunnerInspection> {
     const version = 'imp-03-quickjs.13';
@@ -97,6 +112,11 @@ export class LocalVmRunnerService {
       durable.inputSha256 !== inputSha256
     )
       throw new Error('Local VM admission changed');
+    const margin =
+      this.config.environment === 'preproduction' ? remoteClockMarginMs : 0;
+    const brokerDeadline = authority.normalDeadlineMs - margin;
+    if (brokerDeadline <= Date.now())
+      throw new Error('Local VM admission expired');
     const prepared = z
       .strictObject({ resourceId: z.uuid(), context: localVmContextSchema })
       .parse(
@@ -106,11 +126,11 @@ export class LocalVmRunnerService {
             executionId: input.executionId,
             creationId: durable.creationId,
             context: admitted,
-            normalDeadlineMs: authority.normalDeadlineMs,
-            cleanupDeadlineMs: authority.cleanupDeadlineMs,
+            normalDeadlineMs: brokerDeadline,
+            cleanupDeadlineMs: authority.cleanupDeadlineMs - margin,
             inputSha256,
           },
-          Math.min(2000, authority.normalDeadlineMs - Date.now()),
+          Math.min(2000, brokerDeadline - Date.now()),
         ),
       );
     if (!isDeepStrictEqual(prepared.context, admitted))
@@ -141,14 +161,14 @@ export class LocalVmRunnerService {
       authority.leaseToken,
       admitted,
     );
-    if (authority.normalDeadlineMs <= Date.now())
+    if (brokerDeadline <= Date.now())
       throw new Error('Local VM admission expired');
     let reply: unknown;
     try {
       reply = await this.client.call(
         '/start',
         { ...resource, inputJson },
-        authority.normalDeadlineMs - Date.now(),
+        brokerDeadline - Date.now(),
       );
     } catch (error) {
       // A lost response may be recovered within the same lease, never replayed.
@@ -199,6 +219,8 @@ export class LocalVmRunnerService {
     context?: ExecutionContext,
     timeoutMs = 10000,
   ) {
+    const until = performance.now() + timeoutMs;
+    let remaining = timeoutMs;
     try {
       const resource = await this.resources.load(executionId);
       if (
@@ -207,17 +229,29 @@ export class LocalVmRunnerService {
       )
         return false;
       if (resource.cleanupState === 'VERIFIED') return true;
+      // Without a confirmed VM the broker can produce NOT_STARTED immediately.
+      // Let the remote observation follow the committed local dispatch even on
+      // a slightly slower clock. PostgreSQL still validates the original proof.
+      if (
+        resource.resourceId === null &&
+        this.config.environment === 'preproduction'
+      ) {
+        if (until - performance.now() <= remoteClockMarginMs) return false;
+        await delay(remoteClockMarginMs);
+        remaining = until - performance.now();
+      }
       const identity: VmResourceIdentity = {
         executionId: resource.executionId,
         creationId: resource.creationId,
         resourceId: resource.resourceId,
         context: resource.context,
       };
+      if (remaining <= 0) return false;
       const receipt = validateCleanup(
         await this.client.call(
           '/cleanup',
           identity,
-          Math.min(10000, timeoutMs),
+          Math.min(10000, remaining),
         ),
         identity,
       );

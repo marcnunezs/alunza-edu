@@ -55,39 +55,43 @@ export function AuditExportPanel({
     setDownloadError(null);
     setDownloaded(null);
     try {
-      const current = (
-        await apiRequest(
-          `/api/v1/organizations/${receipt.organizationId}/audit-exports/${receipt.exportId}`,
-          auditExportResponseSchema,
-          { accessToken: session.access_token, signal: controller.signal },
+      const options = {
+        accessToken: session.access_token,
+        signal: controller.signal,
+      };
+      let content: Blob;
+      if (kind === 'csv') {
+        // The private content endpoint reauthorizes the download. Verify the
+        // bytes against the immutable receipt displayed for this export.
+        content = await apiDownloadAuditExport(receipt, options);
+      } else {
+        const current = (
+          await apiRequest(
+            `/api/v1/organizations/${receipt.organizationId}/audit-exports/${receipt.exportId}`,
+            auditExportResponseSchema,
+            options,
+          )
+        ).body.data;
+        if (
+          current.exportId !== receipt.exportId ||
+          current.organizationId !== receipt.organizationId ||
+          current.sha256 !== receipt.sha256 ||
+          current.byteLength !== receipt.byteLength ||
+          auditExportFingerprint(current.filters) !==
+            auditExportFingerprint(receipt.filters)
         )
-      ).body.data;
-      if (controller.signal.aborted) return;
-      if (
-        current.exportId !== receipt.exportId ||
-        current.organizationId !== receipt.organizationId ||
-        current.sha256 !== receipt.sha256 ||
-        current.byteLength !== receipt.byteLength ||
-        auditExportFingerprint(current.filters) !==
-          auditExportFingerprint(receipt.filters)
-      )
-        throw new ApiError(
-          502,
-          'INVALID_RESPONSE',
-          'No se pudo verificar la exportación solicitada.',
-          undefined,
-          [],
-          true,
-        );
-      const content =
-        kind === 'csv'
-          ? await apiDownloadAuditExport(current, {
-              accessToken: session.access_token,
-              signal: controller.signal,
-            })
-          : new Blob([`${JSON.stringify(current, null, 2)}\n`], {
-              type: 'application/json;charset=utf-8',
-            });
+          throw new ApiError(
+            502,
+            'INVALID_RESPONSE',
+            'No se pudo verificar la exportación solicitada.',
+            undefined,
+            [],
+            true,
+          );
+        content = new Blob([`${JSON.stringify(current, null, 2)}\n`], {
+          type: 'application/json;charset=utf-8',
+        });
+      }
       if (controller.signal.aborted) return;
       const url = URL.createObjectURL(content);
       try {
@@ -95,8 +99,8 @@ export function AuditExportPanel({
         link.href = url;
         link.download =
           kind === 'csv'
-            ? current.fileName
-            : current.fileName.replace(/\.csv$/, '.json');
+            ? receipt.fileName
+            : receipt.fileName.replace(/\.csv$/, '.json');
         document.body.append(link);
         link.click();
         link.remove();

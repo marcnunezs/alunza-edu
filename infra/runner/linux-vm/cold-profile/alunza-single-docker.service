@@ -1,0 +1,17 @@
+[Unit]
+Description=Private single-execution Docker engine
+DefaultDependencies=no
+Requires=dev-nvme0n1.device alunzasingleexecutor.slice
+After=dev-nvme0n1.device systemd-remount-fs.service alunzasingleexecutor.slice
+Before=alunza-single.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=simple
+Slice=alunzasingleexecutor.slice
+Delegate=yes
+KillMode=control-group
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStartPre=/usr/bin/mkdir -m 0700 /run/alunza-docker-store
+ExecStartPre=/usr/bin/mount -t ext4 -o nosuid,nodev /dev/nvme0n1 /run/alunza-docker-store
+ExecStart=/usr/local/bin/dockerd --host=unix:///run/alunza-docker.sock --data-root=/run/alunza-docker-store --exec-root=/run/alunza-docker-exec --pidfile=/run/alunza-docker.pid --bridge=none --iptables=false --ip-forward=false --ip-masq=false --exec-opt=native.cgroupdriver=systemd --cgroup-parent=alunzasingleexecutor.slice --add-runtime=alunza-crun=/usr/local/bin/crun

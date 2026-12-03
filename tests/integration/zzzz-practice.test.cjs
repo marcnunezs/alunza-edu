@@ -4,7 +4,7 @@ const { readFileSync } = require('node:fs');
 const pg = require('pg');
 const { createClient } = require('@supabase/supabase-js');
 const contracts = require('@alunza/contracts');
-const { assertLaboratoryTestState } = require('../laboratory-test-state.cjs');
+const { assertIntegrationTestState } = require('../laboratory-test-state.cjs');
 const fixture = require('../../fixtures/foundation/identity.json');
 const admin = fixture.users[0],
   teacher = fixture.users[1],
@@ -107,15 +107,14 @@ async function asApplication(user, action) {
 }
 beforeAll(async () => {
   state = JSON.parse(readFileSync(process.env.ALUNZA_TEST_STATE, 'utf8'));
-  assertLaboratoryTestState(state);
+  assertIntegrationTestState(state);
   base = process.env.ALUNZA_TEST_API_URL;
-  if (
-    state.projectId !== 'alunza-edu-laboratorio-test' ||
-    base !== 'http://127.0.0.1:4300'
-  )
+  if (base !== 'http://127.0.0.1:4300')
     throw new Error('RUN tests require isolated TEST.');
   pool = new pg.Pool({ connectionString: state.migrationUrl, max: 5 });
   const demo = await import('../../fixtures/demo/academic.mjs');
+  const { seedAcademic } = await import('../../scripts/academic-fixture.mjs');
+  await seedAcademic(state);
   secondStudent = demo.additionalStudents[0];
   for (const user of [admin, teacher, student, outsider, secondStudent]) {
     const auth = createClient(state.authUrl, state.publishableKey, {

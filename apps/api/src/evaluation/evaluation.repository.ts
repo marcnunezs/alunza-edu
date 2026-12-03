@@ -192,6 +192,9 @@ export class EvaluationRepository {
     };
     const evidence = {
       version: 'help-measurement-1',
+      ...(stored.manifest.calibrationProtocol && {
+        calibrationProtocol: stored.manifest.calibrationProtocol,
+      }),
       origin: stored.manifest.provider,
       runId,
       binding,
@@ -200,6 +203,7 @@ export class EvaluationRepository {
         id: c.metadata.caseId,
         groupId: c.metadata.groupId,
         split: c.metadata.split,
+        ...(c.metadata.repetition && { repetition: c.metadata.repetition }),
         expected: c.metadata.expected,
         relevantChunkIds: c.relevantChunkIds,
         candidates: c.candidates,
@@ -209,6 +213,7 @@ export class EvaluationRepository {
     };
     const expected = calibrateHelpEvidenceFromReceipts(evidence, {
       origin: stored.manifest.provider,
+      calibrationProtocol: stored.manifest.calibrationProtocol,
       runId,
       binding,
       corpus: stored.corpus,

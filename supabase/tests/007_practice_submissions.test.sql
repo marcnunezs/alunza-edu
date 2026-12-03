@@ -105,6 +105,17 @@ begin
  return result;
 end $$;
 
+-- Only this reservation will appear to have been admitted before a wall-clock
+-- step backwards. Its still-live lease is left at the actual physical time.
+create function pg_temp.clock_step_on_admission() returns trigger language plpgsql as $$
+begin
+ new.admitted_at := new.admitted_at + interval '4 minutes';
+ return new;
+end $$;
+create trigger fixture_clock_step before insert on app_private.submission_reservations
+ for each row when (new.id='99100000-0000-4000-8000-000000000028')
+ execute function pg_temp.clock_step_on_admission();
+
 select ok(not has_table_privilege('authenticated','app.attempts','select'),'Browser cannot read attempts directly');
 select ok(not has_table_privilege('alunza_app','app_private.submission_reservations','select,insert,update,delete'),'Runtime has no direct private reservation access');
 select ok(not has_table_privilege('alunza_app','app_private.attempt_results','select,insert,update,delete'),'Private canonical results are not public');
@@ -197,6 +208,8 @@ select set_config('test.old_submit_token',pg_temp.submit_token(4)::text,true);
 reset role;
 update app_private.submission_reservations set lease_until=clock_timestamp()-interval '1 second' where id=pg_temp.sid(4);
 set local role alunza_app;
+select throws_ok($$select app_private.finish_practice_submit(pg_temp.sid(4),current_setting('test.old_submit_token')::uuid,true)$$,
+ 'P0001','REQUEST_IN_PROGRESS','Physical lease expiry rejects completion before recovery claims it');
 select is(app_private.claim_expired_practice_submit()->>'stagedResult','true','Reconciler discovers durable evidence rather than rerunning');
 select is(app_private.claim_expired_practice_submit(),null::jsonb,'Second claimant cannot take live lease');
 select throws_ok($$select app_private.finish_practice_submit(pg_temp.sid(4),current_setting('test.old_submit_token')::uuid,true)$$,'P0001','REQUEST_IN_PROGRESS','Old token is fenced after recovery claims');
@@ -344,5 +357,47 @@ select is((select count(*)::integer from app.attempts where activity_exercise_id
 -- after emitting 104 results. Keep its TAP state until finish(); the outer
 -- ROLLBACK below still removes this fixture and every other test-only object.
 release savepoint progress_assignment_versions;
+reset role;
+create function pg_temp.admit_clock_retry(n integer) returns jsonb language sql as $$
+ select app_private.admit_practice_submit(pg_temp.sid(n),'97000000-0000-4000-8000-000000000024',
+  '98000000-0000-4000-8000-000000000024','96100000-0000-4000-8000-000000000001',
+  'clock-retry-0028',repeat('a',64),'module.exports.solve=(a,b)=>a+b;',
+  (select id from app.attempts where execution_id=pg_temp.sid(24)),
+  'sql-test','99000000-0000-4000-8000-000000000001',true,2,4,15)
+$$;
+set local role alunza_app;
+select is(pg_temp.admit_clock_retry(28)->>'kind','reserved','Admit a new retry linked to a previously completed attempt');
+select ok(pg_temp.stage_submit(28),'Stage the deterministic result for the clock-step retry');
+select throws_ok($$select app_private.finish_practice_submit(pg_temp.sid(28),pg_temp.submit_token(28),true)$$,
+ '42501','FORBIDDEN','Actor-scoped calls cannot finalize retries after a clock step');
+select is(pg_temp.finish_submit(28)->>'attemptNumber','2','A physically live lease can commit the second attempt after the clock moves back');
+select is(pg_temp.admit_clock_retry(29),jsonb_build_object('kind','replay','response',
+ app_private.read_practice_attempt((select id from app.attempts where execution_id=pg_temp.sid(28)))),
+ 'Transport replay yields the identical canonical attempt and time');
+reset role;
+select ok((select a.submitted_at=a.admitted_at and a.submitted_at>clock_timestamp() and a.previous_attempt_id=previous.id
+ from app.attempts a join app.attempts previous on previous.execution_id=pg_temp.sid(24)
+ where a.execution_id=pg_temp.sid(28)),'The corrected stamp equals the future admission and the prior link is preserved');
+select ok((select s.finished_at=a.submitted_at and k.updated_at=a.submitted_at and k.response_body=s.response_body
+ from app.attempts a join app_private.submission_reservations s on s.id=a.execution_id
+ join app.operation_keys k on k.id=s.operation_id where s.id=pg_temp.sid(28)),
+ 'Reservation and idempotency receipt retain the canonical completion instant');
+select ok((select array_agg(e.event_type order by e.event_type)=array['ATTEMPT_SUBMITTED','EXECUTION_COMPLETED']
+ and bool_and(e.occurred_at=a.submitted_at)
+ from app.attempts a join app_private.attempt_events e on e.attempt_id=a.id where a.execution_id=pg_temp.sid(28)),
+ 'Exactly two events carry the same corrected stamp after the transport replay');
+select is((select count(*)::integer from app_private.submission_reservations where id=pg_temp.sid(29)),0,
+ 'Transport replay does not reserve another execution');
+select ok(exists(select 1 from pg_constraint where conrelid='app.attempts'::regclass and conname='attempts_check'
+ and convalidated and pg_get_constraintdef(oid) like '%submitted_at >= admitted_at%'),
+ 'The attempt chronology CHECK remains validated');
+select ok(exists(select 1 from app_private.signal_capture_registry r join app_private.signal_coverage_epochs e using(source)
+ where r.source='ATTEMPT' and e.ends_at is null and e.definition_hash=r.expected_definition_hash
+ and app_private.signal_coverage_at(statement_timestamp(),statement_timestamp(),true)->>'status'='CONTINUOUS'),
+ 'The current attempt capture epoch recognizes the changed completion function');
+select ok(not exists(select 1 from app_private.signal_coverage_epochs prior
+ join app_private.signal_coverage_epochs next on next.source=prior.source and next.id<>prior.id and prior.ends_at is not null
+ where prior.source='ATTEMPT' and next.ends_at is null and next.starts_at<prior.ends_at),
+ 'The current attempt capture starts at or after every earlier closed boundary');
 select * from finish();
 rollback;

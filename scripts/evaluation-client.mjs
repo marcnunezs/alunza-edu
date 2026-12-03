@@ -87,7 +87,8 @@ export class EvaluationJournal {
       try {
         await recovery.writeFile(JSON.stringify({ pid: process.pid }));
         const previous = await readFile(path, 'utf8');
-        const owner = JSON.parse(previous);
+        const decoded = JSON.parse(previous);
+        const owner = typeof decoded === 'number' ? { pid: decoded } : decoded;
         if (!Number.isSafeInteger(owner.pid) || owner.pid <= 0)
           throw new EvaluationError('JOURNAL_LOCK_INVALID');
         try {
@@ -251,6 +252,11 @@ export class EvaluationClient {
       signal: AbortSignal.timeout(45_000),
     });
     if (!expected.includes(response.status)) {
+      if (response.status === 409 && response.headers.get('retry-after')) {
+        const body = await response.json().catch(() => null);
+        if (body?.error?.code === 'REQUEST_IN_PROGRESS')
+          throw new EvaluationError('REQUEST_IN_PROGRESS', 409);
+      }
       const code =
         response.status === 429
           ? 'QUOTA_WAIT'
@@ -351,10 +357,24 @@ export class EvaluationClient {
     binding,
     kind,
     hintLevel,
-    { profile, replay = false, outsiderId, captureReview = false } = {},
+    {
+      profile,
+      replay = false,
+      outsiderId,
+      captureReview = false,
+      retrySlot,
+    } = {},
   ) {
     const body = { kind, ...(hintLevel ? { hintLevel } : {}) };
-    const name = `help:${binding.id}:${kind}:${hintLevel ?? 0}`;
+    if (
+      retrySlot !== undefined &&
+      (!['serial', 'concurrent'].includes(profile) ||
+        kind !== 'HINT' ||
+        ![2, 3].includes(retrySlot) ||
+        !(hintLevel >= 1 && hintLevel < retrySlot))
+    )
+      throw new EvaluationError('INVALID_LATENCY_SLOT');
+    const name = `help:${binding.id}:${kind}:${hintLevel ?? 0}${retrySlot === undefined ? '' : `:slot-${retrySlot}`}`;
     const previousOperation = this.journal.value.operations[name];
     const op = await this.journal.intent(name, {
       attemptId: binding.attemptId,

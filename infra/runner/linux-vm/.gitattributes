@@ -1,0 +1,8 @@
+# Keep the Linux artifacts byte-identical to the digests of the measured kit.
+broker.py text eol=lf
+guest.cjs text eol=lf
+protocol.py text eol=lf
+slots_broker.py text eol=lf
+ssh-relay.py text eol=lf
+cold-profile/* text eol=lf
+standby/* text eol=lf

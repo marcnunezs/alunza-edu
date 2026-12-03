@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { APP_CONFIG } from '../config';
+import { APP_CONFIG, canRecoverExecutions } from '../config';
 import type { AppConfig } from '../config';
 import { ExecutionPort } from './execution.port';
 import { failedSubmission } from './submission-execution.port';
@@ -39,14 +39,7 @@ export class SubmissionReconciler implements OnModuleInit, OnModuleDestroy {
       'SUBMIT',
     );
     return measureSubmitBackgroundPhase(observer, 'total', async () => {
-      const local =
-        this.config.environment !== 'production' &&
-        this.config.environment !== 'preproduction';
-      const recoverable =
-        local ||
-        (this.config.environment === 'preproduction' &&
-          this.config.practiceRunnerProvider === 'vercel' &&
-          !!this.config.sandboxConfiguration);
+      const recoverable = canRecoverExecutions(this.config);
       const sweep = recoverable
         ? await measureSubmitBackgroundPhase(
             observer,

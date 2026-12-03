@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { performance } from 'node:perf_hooks';
-import { assertLocalTarget, testTarget } from './local-target.mjs';
+import { assertLocalTarget } from './local-target.mjs';
+import { integrationTarget as testTarget } from './integration-target.mjs';
 
 const executeFile = promisify(execFile);
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -502,7 +503,7 @@ export function linuxVmCounters(output) {
   };
 }
 
-export function workloadCounters(output) {
+export function workloadCounters(output, target = testTarget) {
   const groups = Object.fromEntries(
     ['test', 'laboratory', 'other'].map((group) => [
       group,
@@ -516,7 +517,7 @@ export function workloadCounters(output) {
       !/^\d+(?:\.\d+)?%$/.test(value.CPUPerc ?? '')
     )
       throw new Error('Invalid workload counters');
-    const group = value.Name.endsWith(`_${testTarget.projectId}`)
+    const group = value.Name.endsWith(`_${target.projectId}`)
       ? 'test'
       : value.Name.endsWith('_alunza-edu-laboratorio')
         ? 'laboratory'
@@ -536,7 +537,7 @@ export async function dockerVmSnapshot(ctx, execute = executeFile) {
       'docker',
       [
         'exec',
-        `supabase_db_${testTarget.projectId}`,
+        `supabase_db_${ctx.projectId}`,
         'cat',
         '/proc/stat',
         '/proc/meminfo',
@@ -552,7 +553,7 @@ export async function dockerVmSnapshot(ctx, execute = executeFile) {
         ['stats', '--no-stream', '--format', '{{json .}}'],
         { windowsHide: true, timeout: 5000, maxBuffer: 131072 },
       );
-      workloads = workloadCounters(stats.stdout);
+      workloads = workloadCounters(stats.stdout, ctx);
     } catch {
       workloads = { status: 'unavailable' };
     }

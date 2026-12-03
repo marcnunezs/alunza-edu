@@ -5,17 +5,71 @@ import {
   developmentTarget,
   testTarget,
   testWorkspaceDirectory,
+  localVerificationTarget,
+  localVerificationWorkspaceDirectory,
+  localDemoTarget,
+  localDemoWorkspaceDirectory,
+  localReproductionTarget,
+  localReproductionWorkspaceDirectory,
   assertRuntimeTarget,
 } from './local-target.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const isolated = process.env.ALUNZA_E2E_BUILD === '1';
-const stateRoot = isolated ? join(root, testWorkspaceDirectory) : root;
-const buildDirectory = join(root, 'apps/web', isolated ? '.next-e2e' : '.next');
+const verification = process.env.ALUNZA_LOCAL_VERIFICATION_BUILD === '1';
+const args = process.argv.slice(2);
+const reproduction =
+  args.length === 2 && args[0] === '--profile' && args[1] === 'reproduction';
+if (args.length && !reproduction)
+  throw new Error('Perfil de comprobación de artefactos desconocido.');
+const demo = process.env.ALUNZA_LOCAL_DEMO_BUILD === '1' || reproduction;
+if (demo && (isolated || verification))
+  throw new Error('El build DEMO no admite otro perfil de artefactos.');
+if (
+  verification &&
+  (!isolated || process.env.ALUNZA_TEST_PROFILE !== 'local-verification')
+)
+  throw new Error(
+    'El build de verificación requiere su perfil local explícito.',
+  );
+const stateRoot = demo
+  ? join(
+      root,
+      reproduction
+        ? localReproductionWorkspaceDirectory
+        : localDemoWorkspaceDirectory,
+    )
+  : verification
+    ? join(root, localVerificationWorkspaceDirectory)
+    : isolated
+      ? join(root, testWorkspaceDirectory)
+      : root;
+const buildDirectory = join(
+  root,
+  'apps/web',
+  demo
+    ? '.next-local-demo'
+    : verification
+      ? '.next-local-verification'
+      : isolated
+        ? '.next-e2e'
+        : '.next',
+);
 const privateState = JSON.parse(
   await readFile(join(stateRoot, '.local/runtime.json'), 'utf8'),
 );
-assertRuntimeTarget(privateState, isolated ? testTarget : developmentTarget);
+assertRuntimeTarget(
+  privateState,
+  demo
+    ? reproduction
+      ? localReproductionTarget
+      : localDemoTarget
+    : verification
+      ? localVerificationTarget
+      : isolated
+        ? testTarget
+        : developmentTarget,
+);
 const signingKeys = JSON.parse(
   await readFile(join(stateRoot, 'supabase/signing_keys.json'), 'utf8'),
 );

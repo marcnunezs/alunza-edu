@@ -30,19 +30,28 @@ import {
 } from './local.mjs';
 import {
   developmentTarget,
-  testTarget,
-  testWorkspaceDirectory,
+  submitVerificationTarget,
+  submitVerificationWorkspaceDirectory,
 } from './local-target.mjs';
+import {
+  integrationMode,
+  integrationTarget,
+  integrationWorkspace,
+} from './integration-target.mjs';
 
-export const testContext = context(join(root, testWorkspaceDirectory), true);
+const isolatedVerification = integrationMode === 'local-verification';
+export const testContext = context(
+  join(root, integrationWorkspace),
+  integrationMode,
+);
 export const reportDirectory = join(root, '.local/reports/imp-00-05');
 
-export function buildTestConfig(source) {
+export function buildTestConfig(source, target = integrationTarget) {
   if (!source.includes(`project_id = "${developmentTarget.projectId}"`))
     throw new Error('La configuración fuente no pertenece al laboratorio.');
   let config = source.replace(
     `project_id = "${developmentTarget.projectId}"`,
-    `project_id = "${testTarget.projectId}"`,
+    `project_id = "${target.projectId}"`,
   );
   for (const key of [
     'authPort',
@@ -54,7 +63,7 @@ export function buildTestConfig(source) {
   ])
     config = config.replaceAll(
       new RegExp(`\\b${developmentTarget[key]}\\b`, 'g'),
-      String(testTarget[key]),
+      String(target[key]),
     );
   return config;
 }
@@ -73,6 +82,8 @@ export async function report(name, summary, group = 'imp-00-05') {
       'imp-04',
       'imp-05',
       'imp-06',
+      'imp-07',
+      'imp-08-02',
     ].includes(group)
   )
     throw new Error('Grupo de informe inválido.');
@@ -95,7 +106,12 @@ export async function report(name, summary, group = 'imp-00-05') {
 export async function withTestEnvironment(
   action,
   extraPorts = [],
-  { upgradeFromFoundation = false, upgradeFromVersion, beforeUpgrade } = {},
+  {
+    upgradeFromFoundation = false,
+    upgradeFromVersion,
+    beforeUpgrade,
+    submitVerification = false,
+  } = {},
 ) {
   if (
     upgradeFromVersion &&
@@ -106,7 +122,12 @@ export async function withTestEnvironment(
     throw new Error(
       'La actualización focal requiere una base y un fixture explícitos.',
     );
-  const ctx = testContext;
+  const ctx = submitVerification
+    ? context(
+        join(root, submitVerificationWorkspaceDirectory),
+        'submit-verification',
+      )
+    : testContext;
   await mkdir(join(root, '.local'), { recursive: true });
   if (
     resolve(await realpath(join(root, '.local'))) !==
@@ -115,13 +136,30 @@ export async function withTestEnvironment(
     throw new Error(
       'La carpeta local del laboratorio no puede ser un enlace externo.',
     );
-  const lockPath = join(root, '.local/integration.lock');
+  const lockPath = join(
+    root,
+    submitVerification
+      ? '.local/submit-verification.lock'
+      : isolatedVerification
+        ? '.local/local-runtime.lock'
+        : '.local/integration.lock',
+  );
   // The existing integration lock is also used by E2E: neither suite can mutate
   // the fixture or stop services while the other owns the test environment.
   const lock = await open(lockPath, 'wx');
   let owned = false;
   try {
-    await lock.writeFile(String(process.pid));
+    await lock.writeFile(
+      isolatedVerification
+        ? JSON.stringify({
+            ownerId: randomUUID(),
+            pid: process.pid,
+            projectId: ctx.projectId,
+            purpose: 'verification',
+            createdAt: new Date().toISOString(),
+          })
+        : String(process.pid),
+    );
     for (const port of [ctx.apiPort, ...extraPorts]) {
       if (!(await portAvailable(port)))
         throw new Error(
@@ -155,6 +193,7 @@ export async function withTestEnvironment(
     }
     const config = buildTestConfig(
       await readFile(join(root, 'supabase/config.toml'), 'utf8'),
+      submitVerification ? submitVerificationTarget : integrationTarget,
     );
     await writeFile(configurationPath, config);
     // Replace only these owned source copies: removed migrations/tests must not
@@ -316,7 +355,8 @@ export async function withTestEnvironment(
 export function publicTestEnvironment(state) {
   return {
     ALUNZA_E2E_BUILD: '1',
-    NEXT_PUBLIC_API_BASE_URL: testTarget.apiUrl,
+    ...(isolatedVerification ? { ALUNZA_LOCAL_VERIFICATION_BUILD: '1' } : {}),
+    NEXT_PUBLIC_API_BASE_URL: integrationTarget.apiUrl,
     NEXT_PUBLIC_SUPABASE_URL: state.authUrl,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: state.publishableKey,
     NEXT_TELEMETRY_DISABLED: '1',

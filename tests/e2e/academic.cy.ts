@@ -288,6 +288,15 @@ describe('IMP-02 · Contenido y editor con servicios reales', () => {
 
   it('IMP02-02 · Profesor configura su clase y ordena una publicación → conserva versiones y bloquea transiciones inválidas', () => {
     setup(false).then((context) => {
+      enroll(context);
+      visitAs(context.student, `/clases/${context.classroom.id}`);
+      cy.contains('No hay actividades disponibles en esta clase.').should(
+        'be.visible',
+      );
+      cy.get('[data-cy="activity-card"], [data-cy="activity-progress"]').should(
+        'not.exist',
+      );
+      cy.contains(context.activity.title).should('not.exist');
       visitAs(context.teacher, `/clases/${context.classroom.id}`);
       cy.contains('button', 'Configurar clase').click();
       dialog().within(() => {
@@ -339,7 +348,6 @@ describe('IMP-02 · Contenido y editor con servicios reales', () => {
       });
       cy.get('[role="dialog"]').should('not.exist');
       cy.contains('Versión 2').should('be.visible');
-      enroll(context);
       rest<Activity>(
         context.teacher,
         'GET',
@@ -357,6 +365,81 @@ describe('IMP-02 · Contenido y editor con servicios reales', () => {
         'be.visible',
       );
       cy.contains('Enunciado para una nueva versión').should('not.exist');
+      // E2E-01 links the publication with both attempts and the teacher's later reading.
+      cy.intercept(
+        'POST',
+        `**/activities/${context.activity.id}/exercises/*/attempts`,
+      ).as('classSubmission');
+      cy.get('[data-cy="run-code"]').should('be.enabled').click();
+      cy.get('[data-cy="run-diagnosis"]', { timeout: 45000 }).should(
+        'contain.text',
+        'FAILED_TEST',
+      );
+      cy.get('[data-cy="submit-code"]').should('be.enabled').click();
+      cy.get('[data-cy="cancel-submit"]').click();
+      cy.get('[data-cy="attempt-history-row"]').should('not.exist');
+      cy.get('[data-cy="submit-code"]').click();
+      cy.get('[data-cy="confirm-submit"]').click();
+      cy.wait('@classSubmission', { responseTimeout: 45000 }).then(
+        ({ response }) => {
+          expect(response?.statusCode).to.equal(201);
+          expect(response?.body.data.technicalResult.diagnosisCode).to.equal(
+            'FAILED_TEST',
+          );
+          const failedId: string = response!.body.data.attemptId;
+          cy.get('[data-cy="show-attempt"]').click();
+          cy.get('[data-cy="copy-attempt"]').click();
+          cy.get('[data-cy="confirm-copy"]').click();
+          const correct = 'module.exports.solve = (a, b) => a + b;';
+          cy.get('[data-cy="student-code"]').should(
+            'not.have.attr',
+            'readonly',
+          );
+          cy.get('[data-cy="student-code"]').clear();
+          cy.get('[data-cy="student-code"]').should('have.value', '');
+          cy.get('[data-cy="student-code"]').type(correct, {
+            parseSpecialCharSequences: false,
+            delay: 0,
+          });
+          cy.get('[data-cy="submit-code"]').click();
+          cy.get('[data-cy="confirm-submit"]').click();
+          cy.wait('@classSubmission', { responseTimeout: 45000 }).then(
+            ({ request, response: retry }) => {
+              expect(request.body.previousAttemptId).to.equal(failedId);
+              expect(retry?.statusCode).to.equal(201);
+              expect(retry?.body.data.technicalResult.diagnosisCode).to.equal(
+                'SUCCESS',
+              );
+              const successId: string = retry!.body.data.attemptId;
+              expect(successId).not.to.equal(failedId);
+              cy.get('[data-cy="activity-progress"]').should(
+                'contain.text',
+                '1/2',
+              );
+              visitAs(
+                context.teacher,
+                `/clases/${context.classroom.id}/estudiantes/${context.student.user.id}`,
+              );
+              cy.get('[data-cy="student-detail-attempt-row"]').should(
+                'have.length',
+                2,
+              );
+              cy.get(
+                `[data-cy="student-detail-attempt-row"][data-attempt-id="${failedId}"]`,
+              ).should('exist');
+              cy.get(
+                `[data-cy="student-detail-attempt-row"][data-attempt-id="${successId}"]`,
+              )
+                .find('[data-cy="student-detail-open-attempt"]')
+                .click();
+              cy.get('[data-cy="student-detail-attempt"]')
+                .contains('summary', 'Código enviado y versiones')
+                .click();
+              cy.get('[data-cy="attempt-source"]').should('have.text', correct);
+            },
+          );
+        },
+      );
     });
   });
 

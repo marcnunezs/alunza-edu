@@ -692,7 +692,7 @@ describe('IMP-03 · Envíos persistentes con API y Docker reales', () => {
       cy.get('[data-cy="submit-code"]').should('be.enabled').click();
       cy.get('[role="dialog"]').should(
         'contain.text',
-        'creará un intento distinto',
+        'creará una solicitud distinta',
       );
       cy.get('[data-cy="confirm-submit"]').click();
       cy.get('[data-cy="attempt-diagnosis"]', { timeout: 45_000 }).should(

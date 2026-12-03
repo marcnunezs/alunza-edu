@@ -128,6 +128,106 @@ test('recomputes coverage from independently supplied database observations and 
   );
   expect(artifact.evidenceHash).not.toBe(verifiedHelpCalibrationHash(artifact));
 });
+
+function replicatedFixture() {
+  const input = fixture(),
+    label = 'five-per-training-example-1';
+  const evidence = {
+    ...input.evidence,
+    calibrationProtocol: label,
+    cases: [],
+    queries: [],
+    observations: [],
+  };
+  const trusted = {
+    ...input.trusted,
+    calibrationProtocol: label,
+    observations: [],
+    receipts: [],
+  };
+  for (const [position, item] of input.evidence.cases.entries()) {
+    const count = item.split === 'calibration' ? 5 : 1;
+    for (let index = 1; index <= count; index++) {
+      const caseId = count === 1 ? item.id : item.id + '-r' + index;
+      const callId = id(300 + position * 5 + index),
+        originalQuery = input.evidence.queries[position];
+      const candidates = globalThis.structuredClone(item.candidates);
+      if (item.id === 'cal-positive' && index === 5)
+        candidates[0].distance = 0.205;
+      const sample = {
+        ...item,
+        id: caseId,
+        candidates,
+        ...(count === 5 && { repetition: { exampleId: item.id, index } }),
+      };
+      const obs = {
+        ...input.evidence.observations[position],
+        caseId,
+        callId,
+        candidates,
+      };
+      evidence.cases.push(sample);
+      evidence.queries.push({ ...originalQuery, caseId });
+      evidence.observations.push(obs);
+      trusted.observations.push(globalThis.structuredClone(obs));
+      trusted.receipts.push({
+        ...input.trusted.receipts[position],
+        callId,
+        requestId: 'provider-' + callId,
+      });
+    }
+  }
+  return { evidence, trusted };
+}
+
+test('five independent measurements cover one training example only when every repeat supports it', () => {
+  const { evidence, trusted } = replicatedFixture();
+  const verified = calibrateHelpEvidenceFromReceipts(evidence, trusted);
+  expect(verified).toMatchObject({
+    receiptCount: 12,
+    observationCount: 12,
+    measurement: {
+      calibrationProtocol: 'five-per-training-example-1',
+      calibrationCases: 2,
+      validationCases: 2,
+      acceptanceThreshold: 0.205,
+      falseAcceptances: 0,
+    },
+  });
+  const negative = evidence.cases.findIndex((c) => c.id === 'cal-negative-r5');
+  evidence.cases[negative].candidates[0].distance = 0.203;
+  trusted.observations[negative].candidates[0].distance = 0.203;
+  expect(() => calibrateHelpEvidenceFromReceipts(evidence, trusted)).toThrow(
+    'CALIBRATION_INVALID',
+  );
+});
+
+test.each([
+  'missing index',
+  'reused provider receipt',
+  'mixed query',
+  'holdout repeated',
+  'unapproved protocol',
+])('rejects an invalid replicated protocol: %s', (change) => {
+  const { evidence, trusted } = replicatedFixture();
+  if (change === 'missing index') evidence.cases[1].repetition.index = 1;
+  if (change === 'reused provider receipt')
+    trusted.receipts[1].requestId = trusted.receipts[0].requestId;
+  if (change === 'mixed query') {
+    evidence.queries[0].text += ' distinta';
+    const changed = digest(evidence.queries[0].text);
+    evidence.queries[0].queryHash = changed;
+    evidence.observations[0].queryHash = changed;
+    trusted.observations[0].queryHash = changed;
+    trusted.receipts[0].inputHash = changed;
+  }
+  if (change === 'holdout repeated')
+    evidence.cases.at(-1).repetition = { exampleId: 'validation', index: 1 };
+  if (change === 'unapproved protocol') delete trusted.calibrationProtocol;
+  expect(() => calibrateHelpEvidenceFromReceipts(evidence, trusted)).toThrow(
+    'CALIBRATION_INVALID',
+  );
+});
 test.each(['threshold', 'origin', 'run', 'corpus'])(
   'independent DB attestation detects changed artifact %s',
   (field) => {
@@ -174,8 +274,14 @@ test('TEST observations are valid for explicit tests and never promote to Azure'
   );
 });
 
-test.each(['help-query-1', 'help-query-2', 'help-query-3'])(
-  'matching historical %s receipts cannot establish a query v4 calibration',
+test.each([
+  'help-query-1',
+  'help-query-2',
+  'help-query-3',
+  'help-query-4',
+  'help-query-5',
+])(
+  'matching historical %s receipts cannot establish a query v6 calibration',
   (queryVersion) => {
     const { evidence, trusted } = fixture();
     evidence.binding.queryVersion = queryVersion;

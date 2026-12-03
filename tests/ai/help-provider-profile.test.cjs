@@ -48,8 +48,14 @@ test.each(Object.keys(profiles))(
   },
 );
 
-test.each(['help-query-1', 'help-query-2', 'help-query-3'])(
-  'Azure embedding query v4 cannot reuse the %s fingerprint on the same model and destination',
+test.each([
+  'help-query-1',
+  'help-query-2',
+  'help-query-3',
+  'help-query-4',
+  'help-query-5',
+])(
+  'Azure embedding query v6 cannot reuse the %s fingerprint on the same model and destination',
   (queryVersion) => {
     const legacyFingerprint = hash({
       phase: 'EMBEDDING',
@@ -58,7 +64,7 @@ test.each(['help-query-1', 'help-query-2', 'help-query-3'])(
       tokenizerVersion: TOKENIZER_VERSION,
       queryVersion,
     });
-    expect(HELP_QUERY_VERSION).toBe('help-query-4');
+    expect(HELP_QUERY_VERSION).toBe('help-query-6');
     expect(evaluationProviderFingerprint(descriptor('EMBEDDING'))).not.toBe(
       legacyFingerprint,
     );
@@ -95,9 +101,9 @@ test.each(Object.keys(profiles))(
   },
 );
 
-test('the scoped FEEDBACK request policy invalidates only the former Azure GENERATION identity', () => {
+test('the deterministic diagnosis policy invalidates only the prior Azure GENERATION identity', () => {
   expect(HELP_GENERATION_REQUEST_POLICY_VERSION).toBe(
-    'help-generation-request-2',
+    'help-generation-request-4',
   );
   const oldGeneration = hash({
     phase: 'GENERATION',
@@ -106,6 +112,7 @@ test('the scoped FEEDBACK request policy invalidates only the former Azure GENER
     tokenizer: 'o200k_base',
     schemaVersion: HELP_SCHEMA_VERSION,
     promptVersion: HELP_PROMPT_VERSION,
+    requestPolicyVersion: 'help-generation-request-3',
   });
   expect(evaluationProviderFingerprint(descriptor('GENERATION'))).not.toBe(
     oldGeneration,

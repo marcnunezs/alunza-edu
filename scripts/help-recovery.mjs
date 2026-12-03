@@ -4,7 +4,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
 import { createClient } from '@supabase/supabase-js';
 import { applicationUrl } from './local.mjs';
-import { assertRuntimeTarget, testTarget } from './local-target.mjs';
+import { assertRuntimeTarget } from './local-target.mjs';
+import { integrationTarget as testTarget } from './integration-target.mjs';
 
 class HelpRecoveryAssertion extends Error {}
 function check(condition, message) {

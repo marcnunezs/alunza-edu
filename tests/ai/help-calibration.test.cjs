@@ -71,7 +71,13 @@ describe('reproducible measured calibration without a default threshold', () => 
     expect(policy.select([])).toEqual({ chunks: [], reason: 'NO_EVIDENCE' });
     expect(() => policy.select([{ distance: NaN }])).toThrow('INVALID_CONTEXT');
   });
-  test.each(['help-query-1', 'help-query-2', 'help-query-3'])(
+  test.each([
+    'help-query-1',
+    'help-query-2',
+    'help-query-3',
+    'help-query-4',
+    'help-query-5',
+  ])(
     'a %s artifact cannot authorize the new representation even with the same model and corpus',
     (queryVersion) => {
       const legacy = {

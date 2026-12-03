@@ -2,12 +2,12 @@ import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { z } from 'zod';
+import { developmentTarget, assertRuntimeTarget } from './local-target.mjs';
 import {
-  developmentTarget,
-  testTarget,
-  testWorkspaceDirectory,
-  assertRuntimeTarget,
-} from './local-target.mjs';
+  integrationTarget as testTarget,
+  integrationWorkspace,
+  integrationMode,
+} from './integration-target.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const uuid = z.uuid();
@@ -74,8 +74,8 @@ export function assertSignalsRebuildTarget(state, targetName) {
 async function loadState(targetName) {
   const { context, readState } = await import('./local.mjs');
   const ctx = context(
-    targetName === 'test' ? join(root, testWorkspaceDirectory) : root,
-    targetName === 'test',
+    targetName === 'test' ? join(root, integrationWorkspace) : root,
+    targetName === 'test' ? integrationMode : false,
   );
   return { ctx, state: await readState(ctx) };
 }

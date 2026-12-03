@@ -2,3 +2,12 @@
 * text=auto
 # PDF fixtures must preserve their byte offsets and cross-reference tables.
 *.pdf binary
+fixtures/demo/materials/*.md text eol=lf
+fixtures/demo/materials/*.txt text eol=lf
+docs/work/IMP-03-destino-privado-ryzen.md text eol=lf
+docs/work/IMP-03-preproduccion-lenovo-ryzen.md text eol=lf
+docs/work/LOCAL-recuperacion-demo-2026-11-26.md text eol=lf
+docs/work/IMP-08-01-reproduccion-local.md text eol=lf
+docs/work/IMP-08-02-demo-canonica.md text eol=lf
+docs/work/IMP-08-03-operacion-local.md text eol=lf
+docs/work/IMP-08-04-recuperacion-local.md text eol=lf

@@ -2,7 +2,7 @@ import { spawn as spawnProcess } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { hostSnapshot } from './lab-observability.mjs';
 import { linuxVmCounters, workloadCounters } from './submit-measurements.mjs';
-import { assertLocalTarget, testTarget } from './local-target.mjs';
+import { assertLocalTarget } from './local-target.mjs';
 
 const sourceNames = ['host', 'vm', 'docker'];
 const maxNumber = Number.MAX_SAFE_INTEGER;
@@ -416,6 +416,7 @@ export async function startContinuousDiagnostics(ctx, options = {}) {
       throw new Error('INVALID_DOCKER_COUNTERS');
     const projected = workloadCounters(
       JSON.stringify({ Name: parsed.Name, CPUPerc: parsed.CPUPerc }),
+      ctx,
     );
     if (
       !Object.values(projected.groups).every((group) =>
@@ -541,6 +542,7 @@ export async function startContinuousDiagnostics(ctx, options = {}) {
       try {
         const values = workloadCounters(
           records.map((entry) => JSON.stringify(entry.value)).join('\n'),
+          ctx,
         ).groups;
         if (
           !Object.values(values).every(
@@ -639,7 +641,7 @@ export async function startContinuousDiagnostics(ctx, options = {}) {
   launch('vm', [
     'exec',
     '-i',
-    `supabase_db_${testTarget.projectId}`,
+    `supabase_db_${ctx.projectId}`,
     'sh',
     '-c',
     vmCommand,

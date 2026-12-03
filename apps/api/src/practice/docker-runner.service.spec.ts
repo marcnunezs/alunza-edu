@@ -86,10 +86,11 @@ function setup(configured = true) {
     config,
     resources as unknown as DockerPreparedResourceRepository,
   );
+  const admittedAt = Date.now();
   const authority: ExecutionAuthority = {
     leaseToken: '10000000-0000-4000-8000-000000000003',
-    normalDeadlineMs: Date.now() + 30_000,
-    cleanupDeadlineMs: Date.now() + 40_000,
+    normalDeadlineMs: admittedAt + 30_000,
+    cleanupDeadlineMs: admittedAt + 40_000,
   };
   return { service, resources, pool, adapter, authority };
 }

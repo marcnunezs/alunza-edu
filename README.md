@@ -13,40 +13,40 @@ Sección 708V.
 - Abraham Retamal.
 - Marcelo Ignacio Núñez San Martín.
 
-## Estado del proyecto
+El CAPSTONE completó el 100 % del desarrollo comprometido para su versión local en el Lenovo. La instancia de este repositorio usa datos académicos ficticios y ayuda de prueba (TEST). Las pruebas con Azure OpenAI, el cierre de los 27 requisitos y los resultados de recuperación se documentaron en el entorno de la entrega del 2 de diciembre. [Acta de entrega](docs/work/entrega-local-2026-12-02.md) · [Estado del proyecto](docs/estado-actual.md).
 
-**Repositorio principal actualizado el 22/11/2026.** Se incorporaron las fuentes
-actuales del laboratorio, incluidos los avances posteriores a los cortes
-históricos descritos abajo. El [registro del traslado](docs/work/2026-11-22-sincronizacion-principal.md)
-identifica el respaldo, las verificaciones y las exclusiones. La carpeta
-`Evidencias CAPSTONE` conserva íntegramente el contenido que tenía en este
-repositorio antes del traslado.
+## Abrir la aplicación del repositorio principal
 
-**El entorno del principal aún no se ha adaptado ni iniciado.** Los scripts
-copiados conservan los identificadores, redes y puertos del laboratorio.
-Los comandos de arranque de esta página describen ese perfil y no deben
-ejecutarse desde el principal hasta definir un entorno independiente y validar
-su estado privado. Las bases, volúmenes, credenciales y dependencias instaladas
-no se trasladaron. La sincronización de fuentes no acredita disponibilidad ni
-una migración de la base de datos.
+Abre PowerShell desde la raíz de este repositorio con Docker Desktop en modo Linux. Para una instalación nueva, completa primero la [preparación inicial](docs/guides/desarrollo-local.md#primera-preparación). En una instalación preparada, inicia la demo con estos comandos.
 
-El repositorio contiene la aplicación web/API, contratos, migraciones, arneses
-y documentación CAPSTONE. Al 27/10/2026, IMP-06.03 tiene cierre técnico local:
-detalle docente de estudiante integrado sobre progreso, reglas, episodios,
-tablero, identidad, contenido, RUN/SUBMIT y ayuda TEST existentes. El
-[estado actual](docs/estado-actual.md) reúne capacidades, evidencia y pendientes;
-la [arquitectura](specs/05-arquitectura.md) describe las responsabilidades reales.
-IMP-06.01 añade la [consulta administrativa del banco](docs/work/IMP-06-bank-read.md)
-e IMP-06.02 su [gobierno administrativo](docs/work/IMP-06-bank-governance.md):
-propiedad, visibilidad, nuevas versiones y archivo que conserva la historia.
-IMP-06.03 incorpora el [detalle docente de estudiante](docs/work/IMP-06-student-detail.md),
-con consultas de solo lectura y ayuda entregada hasta el corte. La CI final
-aprobó 17/17 etapas, con 95/95 casos Cypress; su registro conserva los focos,
-fallos anteriores y límites observados. Los incrementos .04–.07 siguen pendientes. Los resultados locales
-no acreditan despliegue remoto, integración Azure/Sandbox productiva ni
-aceptación académica.
+```powershell
+. ./scripts/use-node.ps1
+npm run principal -- start
+```
 
-## Arranque local
+Cuando aparezca `LOCAL_READY`, entra a [Alunza en el Lenovo](http://127.0.0.1:3360). La API escucha en `http://127.0.0.1:4360`. Deja abierta la terminal. En otra terminal de la misma copia, activa Node con `. ./scripts/use-node.ps1`. Estos comandos seleccionan la instancia de esta carpeta.
+
+| Acción | Comando |
+| --- | --- |
+| Preparar la instalación, aplicar migraciones y compilar | `npm run principal -- prepare` |
+| Consultar el estado de la API y la web | `npm run principal -- status` |
+| Ver las credenciales ficticias en una terminal privada | `npm run principal -- credentials` |
+| Comprobar el recorrido de los tres roles con escrituras de prueba | `npm run principal -- check` |
+| Releer el recorrido guardado | `npm run principal -- read` |
+| Detener la aplicación y conservar los datos | `npm run principal -- stop` |
+
+Los tres accesos son `student.a@alunza.test`, `teacher.a@alunza.test` y `admin.a@alunza.test`. Consulta los manuales de [estudiante](docs/guias-roles/estudiante.md), [profesor](docs/guias-roles/profesor.md) y [administración](docs/guias-roles/administracion.md).
+
+La ruta de instalación identifica el proyecto de Supabase y sus volúmenes. El principal utiliza el perfil `reproduction` con la instancia `paquete`. Las demás copias que usen reproducción en este Lenovo comparten puertos y se inician por turnos. La [guía local](docs/guides/desarrollo-local.md) explica la preparación, el reinicio y la consulta de la evidencia.
+
+## Entornos usados en los ensayos anteriores
+
+El laboratorio conserva sus perfiles de desarrollo, DEMO, pruebas y evaluación con Azure. Sus suites de integración y sus procedimientos de recuperación operan sobre bases, puertos y volúmenes fijos. La CI de GitHub y las campañas de máquinas virtuales también tienen condiciones de ejecución propias. Las instrucciones del siguiente apartado pertenecen a esos entornos. Para trabajar en el principal, utiliza los comandos de la tabla anterior.
+
+<details>
+<summary>Ver instrucciones y resultados de los entornos anteriores</summary>
+
+## Entorno de desarrollo
 
 Este laboratorio tiene identificadores, volúmenes, redes y puertos propios: `alunza-edu-laboratorio` para desarrollo y `alunza-edu-laboratorio-test` para las suites. El repositorio original conserva sus servicios `alunza-edu-foundation`. No copies sus archivos privados de estado, claves o `.env.local` al laboratorio. La [guía de demo](docs/work/IMP-02-demo-local.md) registra el entorno y el recorrido por roles.
 
@@ -326,6 +326,8 @@ Configuración y calibración Azure reales, p95 remoto, calidad semántica,
 evaluación docente y aceptación CAPSTONE siguen pendientes. También siguen
 pendientes Vercel Sandbox IMP-03.07 y operación productiva del consumidor en ACA.
 
+</details>
+
 ## Especificaciones del proyecto
 
 La base principal es la ERS 1.3, con revisión técnica del 4 de septiembre de 2026. Los documentos distinguen **Documentado**, **Propuesta técnica** y **Pendiente** para conservar el alcance original y hacer explícitas las decisiones adicionales.
@@ -350,7 +352,7 @@ La base principal es la ERS 1.3, con revisión técnica del 4 de septiembre de 2
 
 Para continuar, leer [estado actual](docs/estado-actual.md), fuentes y decisiones,
 producto y arquitectura; luego los contratos y criterios del área solicitada.
-Tratar pendientes mediante el [registro de decisiones](specs/00-fuentes-y-decisiones.md),
+Tratar pendientes mediante la [guía de decisiones](docs/agent/12-decisiones-pendientes.md),
 conservando resoluciones previas y distinguiendo trabajo local, validación
 remota y aceptación humana. No reiniciar capacidades existentes.
 
@@ -358,12 +360,18 @@ remota y aceptación humana. No reiniciar capacidades existentes.
 
 Las fuentes se conservan en [Evidencias CAPSTONE](<Evidencias CAPSTONE/Fase 1>). El [inventario](specs/00-fuentes-y-decisiones.md) identifica los archivos usados y sus límites. Los specs complementan las evidencias académicas y no sustituyen sus aprobaciones.
 
-El contrato de operación y sus procedimientos remotos pendientes permanecen en
-[operación y despliegue](specs/11-operacion-y-despliegue.md); los comandos
-anteriores operan el laboratorio local existente.
+El [contrato de operación](specs/11-operacion-y-despliegue.md) conserva los procedimientos remotos del diseño histórico. La aplicación del repositorio principal se abre desde el apartado de arranque local de esta página.
+
+## Instrucciones para el agente de desarrollo
+
+El punto de entrada es [AGENTS.md](AGENTS.md). Las [guías de implementación para agentes](docs/agent/README.md) contienen el orden de trabajo, instrucciones por área, tratamiento de decisiones pendientes, pruebas y criterios de entrega.
+
+Para encargar la construcción del MVP o una capacidad concreta, utiliza los [prompts de implementación](docs/agent/13-prompts-de-implementacion.md). Estas guías preparan el trabajo de código y mantienen separados lo documentado, lo propuesto y lo realmente implementado.
+
+La [selección de skills recomendadas](docs/agent/15-skills-recomendadas.md) identifica las capacidades ya disponibles, las incorporaciones prioritarias y sus límites para este stack.
 
 ## Desarrollo por fases
 
 El [plan progresivo de implementación](docs/plan/README.md) organiza el desarrollo en nueve fases, con incrementos pequeños, dependencias, resultados observables, pruebas y criterios de cierre. Incluye una [matriz de control y trazabilidad](docs/plan/09-control-y-trazabilidad.md) y un archivo detallado por fase.
 
-El corte [IMP-00.01 a IMP-00.04](docs/plan/00-fundacion.md) implementa versiones, workspace, Supabase local y una conexión real web/API/datos con acceso protegido. Su evidencia está en [el registro de trabajo](docs/work/IMP-00-foundation.md); [IMP-00.05](docs/work/IMP-00.05-ci-y-cypress.md) incorpora CI y Cypress. La fase IMP-00 completa y los RF de negocio no se dan por terminados.
+Como antecedente de la fundación, el corte [IMP-00.01 a IMP-00.04](docs/plan/00-fundacion.md) implementa versiones, workspace, Supabase local y una conexión real web/API/datos con acceso protegido. Su evidencia está en [el registro de trabajo](docs/work/IMP-00-foundation.md); [IMP-00.05](docs/work/IMP-00.05-ci-y-cypress.md) incorpora CI y Cypress. El acta de diciembre recoge la verificación posterior de los requisitos de negocio.

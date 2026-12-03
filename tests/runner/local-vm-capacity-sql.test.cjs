@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const test = require('node:test');
+const test = globalThis.test ?? require('node:test');
 
 const load = () => import('../integration/local-vm-capacity-sql.mjs');
 function fixture({

@@ -1,5 +1,152 @@
 # Estado actual y navegación de Alunza
 
+**Operación desde el repositorio principal · 03/12/2026.** La copia `alunza-edu` incorpora las fuentes del cierre y los tutoriales por rol. Su entrada `npm run principal -- start` selecciona la reproducción asociada a la ruta, con web en 3360 y API en 4360. Usa el proveedor TEST y estados privados propios. Los resultados técnicos citados a continuación corresponden a sus versiones y entornos de origen, incluidos los ensayos con Azure y la demo del laboratorio. [Pruebas en el principal](work/2026-12-03-integracion-principal.md) · [Preparación y acceso](guides/desarrollo-local.md) · [Antecedente de sincronización de noviembre](work/2026-11-22-sincronizacion-principal.md).
+
+**Tutoriales por rol · 03/12/2026.** Después de iniciar sesión, **Iniciar
+tutorial** abre cinco pasos de práctica para el rol de la organización
+seleccionada. Se puede repetir desde **Inicio** o **Clases y contenido**.
+Para las organizaciones archivadas, **Inicio** ofrece el recorrido en modo
+de lectura. Cada respuesta de práctica muestra una explicación inmediata.
+Véanse las guías de [estudiante](guias-roles/estudiante.md),
+[profesor](guias-roles/profesor.md) y [administración](guias-roles/administracion.md)
+y las [pruebas de navegación y acceso](../tests/e2e/role-tour/roles.cy.ts).
+Cypress aprobó diez casos con sesiones de prueba, incluidos el cambio de rol
+entre organizaciones, la repetición del recorrido y la revocación de acceso.
+Los tres roles completaron los cinco pasos en Chrome con cuentas de la demo
+local. Una apertura del tutorial de administración superó el plazo del ensayo.
+Siete aperturas posteriores para ese rol completaron el recorrido en el mismo
+build. El caso de organización archivada se comprobó con datos de prueba.
+
+**Entrega local del 02/12/2026.** La aplicación y el ejecutor corren en el
+Lenovo. La ayuda real usa el recurso Azure OpenAI existente. El tope acordado
+para las pruebas de esta entrega es USD 5 acumulados. El
+[acta técnica](work/entrega-local-2026-12-02.md) registra las comprobaciones
+de esta versión. El agente realizó los recorridos de estudiante, profesor y
+administración. La [matriz de diciembre](work/escenarios-locales-verificados.md)
+identifica los resultados por escenario y versión. Los cortes de noviembre
+que siguen conservan el estado que tenía cada incremento en su fecha.
+
+**IMP-08.04 · Rollback y restauración en el Lenovo, 30/11/2026.** En SUBMIT
+se retiró una revisión de API que aceptaba entregas pero fallaba al leerlas.
+La versión anterior recuperó esa escritura con las migraciones vigentes. En
+RECOVERY se restauraron PostgreSQL y los archivos de Storage de la demo en
+volúmenes nuevos. Los tres roles recuperaron su historia y el token de un
+estudiante perdió y recuperó acceso al cambiar su estado en la copia.
+Quedan pendientes la reproducción por otro integrante y la decisión sobre
+RPO, RTO y custodia. Sigue **IMP-08.05**, manuales y material de entrega.
+[Procedimiento](guides/rollback-y-restauracion-local.md) · [Versiones, punto WAL y resultados](work/IMP-08-04-recuperacion-local.md).
+
+**IMP-08.03 · Operación local de la demo, 30/11/2026.** En el Lenovo se
+releyeron los cuatro intentos de DEMO y se enlazó una entrega con su ejecución,
+su ayuda y tres recibos. El ensayo de degradación usa PostgreSQL y Docker
+en la base desechable SUBMIT, con generación TEST. RNF-POR-03 conserva su
+brecha remota. Quedan pendientes la revisión humana del runbook y el acuerdo
+de responsables y destinatarios. [Runbook](guides/operacion-demo-local.md) ·
+[Versión y resultados](work/IMP-08-03-operacion-local.md).
+
+**IMP-08.02 · Demo canónica verificada en el Lenovo, 30/11/2026.** El doble
+seed de la base desechable conservó 2 organizaciones, 2 administradores,
+2 profesores, 8 estudiantes, 3 clases, 10 ejercicios y 6 documentos.
+El profesor y el estudiante leyeron los mismos cuatro intentos y el tablero
+docente rechazó la clase reasignada con la sesión original. La ayuda usó
+TEST. Siguen pendientes el ensayo
+humano de los tres roles y la aceptación docente. [Guion](guides/demo-canonica-local.md)
+y [versión y resultados](work/IMP-08-02-demo-canonica.md).
+
+**IMP-08.01 · Arranque local reproducido, 30/11/2026.** Una copia limpia del
+candidato instaló las dependencias desde el lockfile y arrancó con Supabase y
+Docker en puertos propios. El recorrido docente y estudiantil pasó 13 controles
+HTTP. Después de detener los servicios y repetir la preparación, la API en
+Compose recuperó la misma historia con seis controles de relectura. La
+reproducción por otro integrante y la aceptación
+docente siguen pendientes. [Versión, guía y resultados](work/IMP-08-01-reproduccion-local.md).
+
+**Prioridad vigente desde el 30/11/2026 · Entrega para el instituto.** El desarrollo se concentra en la demo local del Lenovo. Se priorizan los defectos que impidan al profesor publicar una actividad, al estudiante ejecutar y entregar su solución o al profesor consultar el intento guardado y el avance. El siguiente hito es ensayar ese recorrido desde el navegador del portátil y contrastar el guion y los manuales con lo que ve cada rol. La infraestructura de producción queda para la etapa personal posterior. [Arranque local](guides/desarrollo-local.md) · [Entrega y defensa](plan/08-entrega-y-operacion.md#entrega-local-para-el-instituto).
+
+**Primera ronda con cuatro VM preparadas en el Ryzen, 30/11/2026.** Las cuatro entregas simultáneas quedaron guardadas en PostgreSQL y confirmadas por la API del Lenovo en 3,022 s desde los envíos. En cinco rondas se guardaron 20 de 20 al primer intento. Cada entrega usó una VM nueva y el pico conjunto fue 5,39 GiB de los 8 GiB autorizados. Desde que se pidieron las cuatro VM hasta la cuarta respuesta de la primera ronda transcurrieron 6,757 s. [Tiempos y evidencia de preproducción privada](work/IMP-03-entregas-ryzen-vm-preparadas.md).
+
+**Latencia de cuatro entregas guardadas en el Ryzen, 29/11/2026.** Con el
+kit de arranque rápido y consola virtio, en cuatro de cinco rondas las cuatro
+entregas quedaron guardadas en PostgreSQL y recibieron HTTP 201 antes de 5 s.
+La primera ronda tardó 5,879 s hasta el cuarto guardado y 5,890 s hasta la cuarta
+respuesta. Se recuperaron las 20 entregas después de reiniciar la API y se
+verificó el retiro de las 20 VM independientes. En un ensayo posterior con
+afinidad fija a cuatro núcleos, los últimos guardados de las cinco rondas
+tardaron entre 5,054 y 5,379 s. El umbral sigue pendiente en el arranque en frío.
+[Tiempos por ronda y comprobaciones](work/IMP-03-latencia-entregas-ryzen.md).
+
+**Cuatro entregas simultáneas en el Ryzen, 29/11/2026.** En cinco rondas de
+cuatro estudiantes, las 20 entregas se guardaron al primer envío. El Ryzen
+ejecutó cuatro máquinas virtuales simultáneas. Desde el POST hasta la respuesta,
+la mediana por entrega fue 5,37 s y el p95 5,67 s. Ninguna bajó de 5 s.
+[Aislamiento, tiempos y evidencia](work/IMP-03-cuatro-entregas-ryzen.md).
+
+**Ensayo inicial con un puesto en Lenovo–Ryzen, 29/11/2026.** La API Nest
+envió entregas por SSH restringido al ejecutor KVM y las guardó en PostgreSQL.
+En cinco olas de cuatro solicitudes se admitieron cinco entregas (mediana
+6,43 s, p95 observado 6,59 s) y quince recibieron `RUNNER_BUSY`. Los cuatro
+intentos de la última ola quedaron guardados a los 30,43 s con reintentos por
+turnos. Tras reiniciar la API y revocar el canal se recuperaron las 18 entregas
+de las dos campañas. Ese perfil admitía una VM simultánea y las entregas
+tardaron más que el objetivo de 5 s. [Recorrido, evidencia y límites](work/IMP-03-preproduccion-lenovo-ryzen.md).
+
+**Una VM privada ejecutada y retirada en el Ryzen, 29/11/2026.** Se probó
+un RUN de suma en la LAN con el kit físico `.13`. Pasó la prueba visible.
+El recibo registró una VM creada, cero activas y cero inciertas, con retiro
+verificado desde Lenovo y sin cambios en el inventario histórico. La petición
+al broker tardó 2,542 s. Este ensayo precedió a la campaña con la API de
+preproducción del Lenovo. [Resultados y alcance](work/IMP-03-ensayo-privado-ryzen-2026-11-29.md).
+
+**Consulta de actividades verificada, 29/11/2026.** La API rechazó cuatro
+consultas inválidas sin alterar el avance ni los datos persistidos. En Chrome,
+la estudiante vio el error, reintentó y recuperó su avance al volver a la
+actividad válida. Las dos pruebas usaron las mismas fuentes. La matriz de los
+108 escenarios funcionales tiene 92 con comprobaciones completas y 16 parciales.
+[Pruebas y alcance de IMP-07](work/IMP-07-coverage.md#actualización-del-29112026).
+Los [manuales por rol](plan/08-entrega-y-operacion.md) están preparados para
+revisión por sus lectores.
+
+**Preparación de preproducción, 29/11/2026.** El responsable de producto
+admitió una VM Linux desechable por ejecución como candidata de preproducción.
+El comprobador local contrastó el broker, el huésped y el manifiesto del kit
+físico. Faltan el destino efectivo y las mediciones remotas. La plantilla de
+Azure Container Apps incorpora la opción de mantener activo el trabajador de
+materiales con Storage privado y embeddings. La compilación y las pruebas
+locales cubrieron autenticación por identidad administrada y por clave.
+El despliegue y la indexación en ese destino siguen pendientes.
+[Decisión y comprobador Linux](work/IMP-03-decision-ejecutor-2026-11-16.md),
+[viabilidad de Azure](work/IMP-03-prefactibilidad-azure-vm.md) y
+[guía del trabajador](../infra/preproduction/README.md).
+Azure restringe la F1s en Brazil South para la suscripción estudiantil
+consultada. El [Ryzen del laboratorio](work/IMP-03-destino-privado-ryzen.md)
+está accesible por la red privada, dispone de KVM y conserva el kit verificado.
+
+**Cierre de actividad y admisión verificados, 27/11/2026.** Pasaron tres casos
+en Chrome contra el perfil local de pruebas. Cerrar antes de la admisión
+conservó el borrador en modo de lectura y dejó cero intentos. Cerrar después
+permitió guardar un único intento, que estudiante y profesor consultaron. Una
+entrada que excedía el límite UTF-8 en un byte fue rechazada y el borrador
+siguió editable al recargar. [Resultados de IMP-07.03](work/IMP-07-03-cierre-admision-local.md).
+
+**Fallo de guardado verificado en el laboratorio, 26/11/2026.** Chrome confirmó
+que la estudiante conserva el borrador tras un error 503 y una recarga. El
+proveedor TEST recibió cero llamadas mientras fallaba el guardado. Recuperar
+el envío con su clave original dejó un solo intento y un solo ejercicio
+completado, visibles también para el profesor. El perfil de prueba tiene sus
+propios datos y puertos. [Resultado de IMP-07.03](work/IMP-07-03-fallo-guardado-local.md).
+
+**Recuperación de la demo local, 26/11/2026.** El checkout incorpora respaldo
+físico de PostgreSQL y Storage y un ensayo en volúmenes vacíos con los tres
+roles. El respaldo `0de0aecb19de` del commit `2c8239a4a55e` pasó el ensayo
+con los tres roles en Chrome, la recuperación de intentos y citas y cinco
+denegaciones de acceso. Las 109 tablas originales comprobadas conservaron su
+contenido. La
+[guía de uso](guides/desarrollo-local.md#restaurar-la-demo-desde-un-respaldo)
+y el [registro técnico](work/LOCAL-recuperacion-demo-2026-11-26.md) describen
+qué se compara y cómo reproducir el ensayo.
+
+**Entorno local y tres roles verificados, 24/11/2026.** Se incorporaron una demo persistente y un perfil de verificación independiente, con preparación, arranque, estado, parada y recuperación. Aprobaron 55/55 casos Cypress, 1.272 pruebas de preproducción, lint, tipos y el escaneo de 45 artefactos por build. La historia conectada aprobó 13 controles HTTP y seis de relectura tras reinicio, conservando cuatro intentos, ayuda/fuente, revisión docente, progreso y auditoría. La preparación repetida no volvió a cargar fixtures. Se comprobó la preservación de 49 archivos protegidos, 220 tablas de DEV/TEST/LAB-EVAL y 22 volúmenes; el formato global conserva una diferencia previa en `infra/runner/README.md`. DEMO quedó activa en `http://127.0.0.1:3300`; IA TEST, sin llamadas Azure ni despliegues. No equivale a aceptación integral de los RF, docente o remota. [Guía local](guides/desarrollo-local.md), [resultados y límites](work/LOCAL-estabilizacion-2026-11-24.md).
+
 **Recuperación corregida y ayuda Azure real, 19/11/2026.** La consulta `help-query-4` prioriza estructura y conceptos sin ejecutar código ni alterar el diagnóstico. Azure05 aprobó calibración con 1/3 positivos nuevos y cero falsos; las reproducciones06–07 conservan ese corpus ya observado. Se identificó y corrigió una pista indebida en FEEDBACK mediante un esquema de generación restrictivo y versionado, conservando los validadores. Azure07 guardó ayuda `SUPPORTED`, fuente original, revisión `ACCEPT` y reintento `SUCCESS`; pasó la observación de navegador para alumno y profesor, con un ACK real. La automatización activó botones por DOM, sin certificar mouse/teclado ni latencia. El último cambio pasó 373 pruebas focales y 19 del arnés. Consumo acumulado: 310 recibos completos, cero inciertos y US$0,004342. Se mantienen máximo total US$5, límites y respaldo TEST, con ambas ayudas de presentación sin consumir. No acredita cobertura pedagógica general ni aceptación docente. [Resultados y evidencias](work/DEMO-recuperacion-fuentes-2026-11-19.md), [guion Azure](guides/demo-profesor-azure.md), [respaldo TEST](guides/demo-profesor-guion.md).
 
 **Respaldo local para el profesor preparado, 19/11/2026.** Lenovo TEST quedó disponible en `http://127.0.0.1:3300`, con 12 comprobaciones de acceso, seis de flujo HTTP y tres de observación en Chrome aprobadas. Se verificaron fuente descargable, intento fallido persistido, ayuda `SUPPORTED` con referencia, lectura real y nuevo intento `SUCCESS`; queda otra actividad con una explicación sin consumir para la presentación del 20/11. Se conservaron los fallos de preparación y sus registros, DEV y el corpus en revisión. La auditoría confirmó cero trabajos pendientes y 12 recibos TEST del lote vigente. Embeddings y generación son simulados; el ejecutor Docker de Lenovo no reproduce la VM individual de 2 GiB del Ryzen. No acredita Azure, p95 ni aceptación docente; el trabajo posterior con Azure se registra arriba. [Guion y arranque](guides/demo-profesor-guion.md), [resultados y límites](work/DEMO-profesor-2026-11-19.md), [preparación Azure](guides/demo-azure-requisitos.md).

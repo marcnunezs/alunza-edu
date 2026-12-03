@@ -10,6 +10,32 @@ export const validEnvironment: NodeJS.ProcessEnv = {
 };
 
 describe('configuration boundary', () => {
+  it('uses one help worker by default and allows up to four on the local Azure evaluation tuple', () => {
+    expect(loadConfig(validEnvironment).helpWorkerConcurrency).toBe(1);
+    expect(() =>
+      loadConfig({ ...validEnvironment, HELP_WORKER_CONCURRENCY: '4' }),
+    ).toThrow('HELP_WORKER_CONCURRENCY');
+    const delivery = {
+      ...validEnvironment,
+      ENVIRONMENT: 'evaluation',
+      HOST: '127.0.0.1',
+      PORT: '4460',
+      EVALUATION_ENABLED: 'true',
+      EVALUATION_OPERATIONS_PORT: '4461',
+      DATABASE_URL:
+        'postgresql://alunza_app:unit-only-secret@127.0.0.1:26422/postgres',
+      SUPABASE_JWKS_URL: 'http://127.0.0.1:26421/auth/v1/.well-known/jwks.json',
+      SUPABASE_JWT_ISSUER: 'http://127.0.0.1:26421/auth/v1',
+    };
+    expect(
+      loadConfig({ ...delivery, HELP_WORKER_CONCURRENCY: '4' })
+        .helpWorkerConcurrency,
+    ).toBe(4);
+    for (const count of ['0', '5', '1.5'])
+      expect(() =>
+        loadConfig({ ...delivery, HELP_WORKER_CONCURRENCY: count }),
+      ).toThrow('HELP_WORKER_CONCURRENCY');
+  });
   it('enables private dashboard timings only through explicit TEST configuration', () => {
     expect(loadConfig(validEnvironment).dashboardTimingsEnabled).toBe(false);
     expect(

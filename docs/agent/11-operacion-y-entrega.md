@@ -5,10 +5,10 @@
 Aplica este manual al preparar entorno local, scripts, CI, configuración, demo, observabilidad, recuperación o una versión para desplegar. Lee el [AGENTS.md](../../AGENTS.md), [arquitectura](../../specs/05-arquitectura.md), [operación](../../specs/11-operacion-y-despliegue.md), [plan de entrega](../../specs/12-plan-de-entrega.md), [seguridad](../../specs/09-seguridad-y-privacidad.md) y [pruebas y evidencias](10-pruebas-y-evidencias.md).
 
 Consulta el [estado actual](../estado-actual.md) y el README operativo antes
-de actuar. Ya existen scripts, workflow y aplicaciones; sus resultados locales
-no acreditan despliegue remoto. Mantén AD-ARQ-001 y AD-IA-001: web Next.js en
-Vercel, API/trabajos NestJS en Azure Container Apps, Supabase y pgvector,
-Azure OpenAI, Vercel Sandbox productivo y Docker local.
+de actuar. La entrega aprobada el 02/12/2026 utiliza la web Next.js, API y
+trabajos NestJS, Supabase con pgvector y ejecutor Docker en el Lenovo. La ayuda
+real consulta el Azure OpenAI existente. Las instrucciones sobre publicación
+describen el diseño histórico. [Decisión vigente](../../specs/00-fuentes-y-decisiones.md).
 
 ## Preparar un entorno reproducible
 

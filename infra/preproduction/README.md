@@ -4,6 +4,8 @@ Esta carpeta prepara API en Azure Container Apps (ACA), web en Vercel y un Job m
 
 La configuración runner de la API y las campañas ampliadas de IMP-03.07 se describen en [Campañas Sandbox](SANDBOX-CAMPAIGNS.md). Tienen manifiesto y autorización propios; conservan el probe unitario del Job descrito aquí.
 
+Para el candidato Linux del laboratorio, la [conexión privada entre la API y el Ryzen](RYZEN.md) usa el SSH existente y sockets Unix privados en ambos equipos.
+
 ## Prerrequisitos y verificación local
 
 - Node **24.21.0**, npm **11.19.0**, lockfile vigente y Docker para construir las imágenes Linux/amd64. No usar `--force` ni `--legacy-peer-deps`.
@@ -27,19 +29,36 @@ La imagen Job tiene contexto Docker permitido por lista, base Node fijada por di
 
 ## Configuración por consumidor
 
-| Consumidor | Configuración pública                                                                                                                                 | Credenciales exclusivas                                                                                                   |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Manifiesto | Recursos/IDs/regiones/orígenes, SHA, imágenes por digest, aprobación/expiración y límites                                                             | Ninguna; el esquema rechaza campos adicionales                                                                            |
-| API ACA    | `ENVIRONMENT=preproduction`, `RELEASE_ID`, HOST/PORT, APP_ORIGIN/ALLOWED_ORIGINS exactos, issuer/JWKS/audience; proveedor y campaña runner explícitos | `DATABASE_URL` de `alunza_app` y `DATABASE_SSL_CA` en secretRef; `VERCEL_TOKEN` solo con proveedor Vercel; sin Auth Admin |
-| Web Vercel | `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` del destino                                            | Ninguna credencial privada en build o navegador                                                                           |
-| Job runner | Manifiesto, IDs/región/imagen Sandbox coincidentes                                                                                                    | `VERCEL_TOKEN` sólo para el adaptador; nunca se transfiere a la cápsula                                                   |
-| Job IA     | Endpoint/deployments/dimensión desde manifiesto; AI_EMBEDDING_MODEL, AI_GENERATION_MODEL, AI_CONFIGURATION_ID                                         | Managed identity exclusiva `*-probes`, o AI_AZURE_API_KEY cuando AI_AUTH_MODE=api-key                                     |
-| Smoke      | Key pública remota, UUID de organización propia/ajena y correos ficticios ADMIN/TEACHER/STUDENT                                                       | Password común exclusivo del fixture remoto; tokens sólo en memoria                                                       |
-| Bootstrap  | Destino Supabase verificado, migraciones y fixture versionados                                                                                        | Acceso migrador/Auth Admin separado; nunca entregado a API/web/Job                                                        |
+| Consumidor            | Configuración pública                                                                                                                                 | Credenciales exclusivas                                                                                    |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Manifiesto            | Recursos/IDs/regiones/orígenes, SHA, imágenes por digest, aprobación/expiración y límites                                                             | Ninguna; el esquema rechaza campos adicionales                                                             |
+| API ACA               | `ENVIRONMENT=preproduction`, `RELEASE_ID`, HOST/PORT, APP_ORIGIN/ALLOWED_ORIGINS exactos, issuer/JWKS/audience, proveedor y campaña runner explícitos | `DATABASE_URL` de `alunza_app` y `DATABASE_SSL_CA` en secretRef. `VERCEL_TOKEN` solo con proveedor Vercel. |
+| Materiales en API ACA | Origen del proyecto Supabase y perfil de embeddings del manifiesto. Una réplica activa consume la cola sin tráfico HTTP.                              | Clave privada de Storage. Para Azure, identidad exclusiva `*-materials` o clave privada del trabajador.    |
+| Web Vercel            | `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` del destino                                            | Ninguna credencial privada en build o navegador                                                            |
+| Job runner            | Manifiesto, IDs/región/imagen Sandbox coincidentes                                                                                                    | `VERCEL_TOKEN` sólo para el adaptador; nunca se transfiere a la cápsula                                    |
+| Job IA                | Endpoint/deployments/dimensión desde manifiesto; AI_EMBEDDING_MODEL, AI_GENERATION_MODEL, AI_CONFIGURATION_ID                                         | Managed identity exclusiva `*-probes`, o AI_AZURE_API_KEY cuando AI_AUTH_MODE=api-key                      |
+| Smoke                 | Key pública remota, UUID de organización propia/ajena y correos ficticios ADMIN/TEACHER/STUDENT                                                       | Password común exclusivo del fixture remoto; tokens sólo en memoria                                        |
+| Bootstrap             | Destino Supabase verificado, migraciones y fixture versionados                                                                                        | Acceso migrador/Auth Admin separado; nunca entregado a API/web/Job                                         |
 
-`runtime.env.example` enumera nombres por consumidor; no se carga todo el archivo en todos los procesos. En ACA, la API tiene únicamente AcrPull. La identidad `*-probes` tiene AcrPull propio y, en modo managed identity, **Cognitive Services OpenAI User** sólo en la cuenta AI existente indicada. El Job entrega credenciales únicamente al proveedor seleccionado. La configuración de IA requiere modelos declarados compatibles con los deployments elegidos; no provisiona modelos automáticamente.
+`runtime.env.example` enumera los nombres por consumidor. La identidad principal de la API tiene únicamente AcrPull. La identidad `*-probes` tiene AcrPull propio y, en modo managed identity, **Cognitive Services OpenAI User** solo en la cuenta AI existente indicada. El Job entrega credenciales únicamente al proveedor seleccionado. Cada perfil requiere un modelo compatible con el deployment existente.
 
 Vercel controla el minor/patch de Node dentro de 24.x. El wrapper verifica major24 estable, obtiene npm11.19.0 exacto y usa `ci --engine-strict=false --ignore-scripts` sólo en esa invocación. Verifica después engines de todas las dependencias y workspaces, exceptuando únicamente el Node exacto del paquete raíz; npm exacto, `.npmrc`, manifests y hash del lock permanecen obligatorios. Typecheck, Jest y build se ejecutan sobre el runtime observado. El informe distingue `local-probe` de `vercel-build-context`; ninguno acredita por sí solo publicación o integración remota.
+
+## Trabajador opcional de materiales
+
+El perfil de materiales activa el consumidor NestJS en la misma API y mantiene una réplica para procesar los trabajos durables de carga, indexación y limpieza aun sin visitas al sitio. La opción predeterminada está apagada. Esta habilitación puede generar consumo real durante toda la operación del trabajador. Los topes de peticiones y tokens del Job manual se aplican a ese Job. Acordar con quien opera el destino la ventana, el presupuesto de operación y cuándo retirar la revisión.
+
+1. En el proyecto Supabase ya migrado, preparar el bucket privado `materials` con límite de 10.000.000 bytes y tipos permitidos `application/pdf`, `text/plain`, `text/markdown`. Usar el proyecto exacto de `targets.supabase`. Reservar una clave de servidor para el adaptador de Storage. El acceso de dominio a PostgreSQL sigue usando `alunza_app`.
+2. Completar en `targets.azureOpenAi` la cuenta, endpoint, región, deployment de embeddings existente, dimensión y `apiVersion: "v1"`. Bajo la raíz del manifiesto, usar por ejemplo `"materialsWorker": {"authMode":"managed-identity","embeddingModel":"text-embedding-3-small","configurationId":"materiales-v1"}`. La dimensión debe ser compatible con el modelo y el deployment elegido. El identificador versiona los embeddings persistidos. El trabajador únicamente genera embeddings.
+3. Para activar el consumidor, incluir `azure:deploy` y `materials:operate` en el alcance autorizado del manifiesto. Generar los parámetros públicos con la orden siguiente. Conservar las opciones de campaña del ejecutor si también corresponden a esta revisión.
+
+   ```powershell
+   node scripts/preprod.mjs plan .local/preproduction/manifest.json --workloads --materials-worker --rollout mat1
+   ```
+
+4. En el archivo ARM privado de la API, aportar `materialsStorageKey` además de `databaseUrl` y `databaseSslCa`. Para `managed-identity`, la plantilla adjunta la identidad `*-materials` y le asigna **Cognitive Services OpenAI User** en la cuenta indicada. Para `api-key`, aportar también `materialsAzureApiKey` como parámetro seguro. El archivo público y el manifiesto contienen únicamente parámetros de configuración. Desplegar mediante el paso 5 de la secuencia autorizada.
+5. En el destino autorizado, cargar con un profesor de prueba un TXT ficticio nuevo, registrar su trabajo y dejar de generar tráfico. Al volver, verificar que el material llegó a `READY`, que la versión correcta tiene fragmentos y que otro ámbito recibe un rechazo al solicitar el archivo. La salud HTTP por sí sola solo acredita disponibilidad de la API.
+6. Para detener el consumidor, generar una nueva revisión con el mismo digest y otro `--rollout`, omitiendo `--materials-worker`. Conservar la configuración de otras capacidades que deban seguir activas. El retiro separa la identidad de materiales de la API y deja los trabajos pendientes en PostgreSQL. Los despliegues ARM incrementales conservan las identidades y asignaciones creadas previamente. Al retirar definitivamente la capacidad o cambiar de cuenta/modo, revisar los permisos anteriores y retirar solo la asignación de materiales en la cuenta anterior conforme al procedimiento de operación.
 
 ## Secuencia remota, sólo después de autorización
 

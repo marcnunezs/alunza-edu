@@ -485,14 +485,15 @@ export async function engineStartAttach(
     ownedContainerId,
     deadlineMs,
     beforeSend,
+    afterSend,
   },
 ) {
   signal?.throwIfAborted();
   if (
     !/^1\.4[1-5]$/.test(apiVersion) ||
     !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(name) ||
-    typeof input !== 'string' ||
-    Buffer.byteLength(input) > 262144 ||
+    (typeof input !== 'function' &&
+      (typeof input !== 'string' || Buffer.byteLength(input) > 262144)) ||
     !Number.isSafeInteger(maxBytes) ||
     maxBytes < 1 ||
     maxBytes > RESPONSE_LIMIT ||
@@ -571,9 +572,15 @@ export async function engineStartAttach(
       }
     });
     phase = 'SEND';
+    if (typeof input === 'function') {
+      input = await waitForAuthority(input, operationSignal);
+      if (typeof input !== 'string' || Buffer.byteLength(input) > 262144)
+        throw new Error('Invalid Docker attachment input');
+    }
     if (beforeSend) await waitForAuthority(beforeSend, operationSignal);
     operationSignal.throwIfAborted();
     await measureTiming(observeTiming, 'send', () => stdin.send(input));
+    afterSend?.();
     phase = 'STREAMS';
     const streams = measureTiming(observeTiming, 'streams', () =>
       Promise.all([output.finished, stdin.finished]),
@@ -872,7 +879,13 @@ export async function enginePrepareAttach(
   }
 }
 
-export function capsuleConfiguration(image, labels, probe, runtimeName) {
+export function capsuleConfiguration(
+  image,
+  labels,
+  probe,
+  runtimeName,
+  desktopParent,
+) {
   if (!/^sha256:[a-f0-9]{64}$/.test(image))
     throw new Error('Runner requires immutable local image ID');
   if (
@@ -880,6 +893,13 @@ export function capsuleConfiguration(image, labels, probe, runtimeName) {
     !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(runtimeName)
   )
     throw new Error('Invalid explicit Docker runtime');
+  if (
+    desktopParent !== undefined &&
+    !/^\/alunza-edu-local\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(
+      desktopParent,
+    )
+  )
+    throw new Error('Invalid local executor envelope');
   return {
     Image: image,
     AttachStdin: true,
@@ -891,6 +911,7 @@ export function capsuleConfiguration(image, labels, probe, runtimeName) {
     Labels: labels,
     ...(probe ? { Env: [`ALUNZA_RUNNER_PROBE=${probe}`] } : {}),
     HostConfig: {
+      ...(desktopParent ? { CgroupParent: desktopParent } : {}),
       ...(runtimeName === undefined ? {} : { Runtime: runtimeName }),
       NetworkMode: 'none',
       PidMode: '',

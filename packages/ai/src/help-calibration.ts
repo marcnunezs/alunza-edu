@@ -28,6 +28,7 @@ export type HelpCalibrationCase = z.infer<typeof caseSchema>;
 export const helpCalibrationArtifactSchema = z
   .strictObject({
     version: z.literal('help-evidence-1'),
+    calibrationProtocol: z.literal('five-per-training-example-1').optional(),
     measurementProvider: z.literal('azure'),
     binding: bindingSchema,
     acceptanceThreshold: z.number().finite().min(0).max(2),

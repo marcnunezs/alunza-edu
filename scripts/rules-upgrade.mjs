@@ -227,7 +227,7 @@ export async function prepareRulesUpgrade({ ctx, state }) {
     );
     const draftRule = await createRule(2);
     await api.stop();
-    await database.onModuleDestroy();
+    await database.onApplicationShutdown();
     database = undefined;
     const snapshot = async (client) => {
       const value = (
@@ -360,7 +360,7 @@ export async function prepareRulesUpgrade({ ctx, state }) {
           remoteProvidersUsed: false,
         };
       } finally {
-        await readDatabase?.onModuleDestroy();
+        await readDatabase?.onApplicationShutdown();
         await client.end();
       }
     };
@@ -378,7 +378,7 @@ export async function prepareRulesUpgrade({ ctx, state }) {
     throw error;
   } finally {
     await api?.stop();
-    await database?.onModuleDestroy();
+    await database?.onApplicationShutdown();
     await owner.end();
   }
 }

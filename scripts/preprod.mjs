@@ -50,6 +50,7 @@ export function publicParameters(
   manifest,
   deployWorkloads = false,
   runner = {},
+  enableMaterialsWorker = false,
 ) {
   validateManifest(manifest);
   // Rendering a local parameter file does not require approval to use Azure.
@@ -58,6 +59,13 @@ export function publicParameters(
     assertRemoteAuthorization(manifest, 'azure:deploy');
     if (!manifest.release.apiImage)
       throw new Error('Falta digest aprobado de API.');
+  }
+  if (enableMaterialsWorker) {
+    if (!deployWorkloads)
+      throw new Error(
+        'El trabajador de materiales requiere desplegar las cargas.',
+      );
+    assertRemoteAuthorization(manifest, 'materials:operate');
   }
   const { azure, vercel, supabase } = manifest.targets;
   const required = [
@@ -150,6 +158,20 @@ export function publicParameters(
           manifest.budget.maxDurationSeconds + 40,
         ),
         aiResourceId: manifest.targets.azureOpenAi.resourceId ?? '',
+        ...(enableMaterialsWorker
+          ? {
+              materialsWorkerEnabled: true,
+              materialsAuthMode: manifest.materialsWorker.authMode,
+              materialsEmbeddingModel: manifest.materialsWorker.embeddingModel,
+              materialsConfigurationId:
+                manifest.materialsWorker.configurationId,
+              materialsAzureEndpoint: manifest.targets.azureOpenAi.endpoint,
+              materialsEmbeddingDeployment:
+                manifest.targets.azureOpenAi.embeddingDeployment,
+              materialsEmbeddingDimensions:
+                manifest.targets.azureOpenAi.embeddingDimensions,
+            }
+          : {}),
         sandboxImage: campaign?.image ?? manifest.targets.sandbox.image ?? '',
         sandboxRegion:
           campaign?.region ?? manifest.targets.sandbox.region ?? '',
@@ -169,6 +191,7 @@ async function main() {
   if (!['check', 'plan'].includes(command))
     throw new Error('Usa preprod:check o preprod.mjs plan <manifest>.');
   let workloads = false;
+  let enableMaterialsWorker = false;
   const runner = {};
   const flags = process.argv.slice(4);
   if (flags.length && command !== 'plan')
@@ -176,6 +199,7 @@ async function main() {
   for (let index = 0; index < flags.length; index++) {
     const flag = flags[index];
     if (flag === '--workloads') workloads = true;
+    else if (flag === '--materials-worker') enableMaterialsWorker = true;
     else if (flag === '--enable-runner') runner.enableAdmissions = true;
     else if (flag === '--recover-runner') runner.enableRecovery = true;
     else if (
@@ -216,7 +240,12 @@ async function main() {
     operations,
   });
   if (command === 'plan') {
-    const parameters = publicParameters(manifest, workloads, runner);
+    const parameters = publicParameters(
+      manifest,
+      workloads,
+      runner,
+      enableMaterialsWorker,
+    );
     const destination = join(
       root,
       '.local/preproduction/parameters.public.json',

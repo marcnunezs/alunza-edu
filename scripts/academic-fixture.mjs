@@ -4,8 +4,14 @@ import {
   developmentTarget,
   testTarget,
   physicalTestTarget,
+  localDemoTarget,
+  localVerificationTarget,
+  localReproductionTarget,
+  submitVerificationTarget,
   evaluationTarget,
+  localAiTarget,
   assertRuntimeTarget,
+  privateVmTarget,
 } from './local-target.mjs';
 import {
   additionalStudents,
@@ -21,7 +27,13 @@ export async function seedAcademic(state) {
     developmentTarget,
     testTarget,
     physicalTestTarget,
+    localDemoTarget,
+    localVerificationTarget,
+    localReproductionTarget,
+    submitVerificationTarget,
+    privateVmTarget,
     evaluationTarget,
+    localAiTarget,
   ].find((target) => target.projectId === state.projectId);
   assertRuntimeTarget(state, expected);
   const database = new pg.Client({ connectionString: state.migrationUrl });

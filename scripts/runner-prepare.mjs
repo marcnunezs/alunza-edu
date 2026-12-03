@@ -4,22 +4,31 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import {
   mkdir,
+  mkdtemp,
   copyFile,
   cp,
   lstat,
   readdir,
   readFile,
   realpath,
+  rm,
   writeFile,
 } from 'node:fs/promises';
 import { isBuiltin } from 'node:module';
 import { parseArgs } from 'node:util';
 import { command, imageIdentity, IMAGE_TAG } from '../infra/runner/capsule.mjs';
+import {
+  capsuleFiles,
+  capsulePackages,
+  capsuleInputDigest,
+  imageInputLabel,
+  verifyCapsuleInputs,
+} from './runner-image-inputs.mjs';
 const context = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../infra/runner',
 );
-const buildContext = resolve(context, '../../.local/runner-capsule-build');
+const buildDirectory = resolve(context, '../../.local/runner-capsule-build');
 const defaultSandboxContext = resolve(
   context,
   '../../.local/runner-sandbox-build',
@@ -35,40 +44,64 @@ const supervisorFiles = [
 ];
 
 async function buildCapsule() {
-  await mkdir(buildContext, { recursive: true });
-  for (const file of [
-    'Dockerfile',
-    'bridge.cjs',
-    'watchdog-observation.cjs',
-    'worker.cjs',
-    'worker-identity.cjs',
-    'os-probe.cjs',
-  ]) {
+  await mkdir(buildDirectory, { recursive: true });
+  // An older checkout may have left additional dependency files in its context.
+  const buildContext = await mkdtemp(resolve(buildDirectory, 'inputs-'));
+  try {
+    await buildCapsuleFromInputs(buildContext);
+  } finally {
+    await removeBuildContext(buildContext);
+  }
+}
+
+async function removeBuildContext(contextPath) {
+  const target = await realpath(contextPath);
+  if (
+    dirname(target) !== (await realpath(buildDirectory)) ||
+    !(await lstat(contextPath)).isDirectory()
+  )
+    throw new Error('Unexpected capsule build directory');
+  await rm(target, { recursive: true });
+}
+
+async function buildCapsuleFromInputs(buildContext) {
+  for (const file of capsuleFiles) {
     await copyFile(resolve(context, file), resolve(buildContext, file));
   }
-  for (const name of [
-    'quickjs-emscripten-core',
-    '@jitl/quickjs-wasmfile-release-sync',
-    '@jitl/quickjs-ffi-types',
-  ]) {
+  for (const name of capsulePackages) {
     await cp(
       resolve(context, '../../node_modules', name),
       resolve(buildContext, 'node_modules', name),
       { recursive: true },
     );
   }
+  const sourceDigest = await capsuleInputDigest(
+    buildContext,
+    resolve(buildContext, 'node_modules'),
+  );
   const result = await command(
-    ['build', '--network=none', '--tag', IMAGE_TAG, buildContext],
+    [
+      'build',
+      '--network=none',
+      '--tag',
+      IMAGE_TAG,
+      '--label',
+      `${imageInputLabel}=${sourceDigest}`,
+      buildContext,
+    ],
     { timeoutMs: 180000, maxBytes: 1048576 },
   );
   if (result.code !== 0)
     throw new Error(
       'Runner image build failed (inspect Docker build locally; no student input involved).',
     );
+  const image = await imageIdentity();
+  const inputSha256 = await verifyCapsuleInputs(image, command);
   console.log(
     JSON.stringify({
       stage: 'runner:prepare',
-      image: await imageIdentity(),
+      image,
+      inputSha256,
       node: '24.21.0',
     }),
   );

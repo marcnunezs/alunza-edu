@@ -16,6 +16,7 @@ import { root } from './local.mjs';
 import {
   candidateFingerprint,
   evaluationPlanSchema,
+  evaluationTargetFor,
 } from './evaluation-manifest.mjs';
 import { EvaluationError, sha256 } from './evaluation-client.mjs';
 import {
@@ -31,7 +32,7 @@ const demand = (value, code) => {
 };
 const rounded = (value) => Math.round(value * 100) / 100;
 const selector = (name) => `[data-cy="${name}"]`;
-async function until(probe, code, timeout = 45000) {
+export async function until(probe, code, timeout = 45000) {
   const end = Date.now() + timeout;
   do {
     const value = await probe();
@@ -193,7 +194,9 @@ export async function readPaintedFeedback({
     `[data-cy="help-detail"][data-feedback-id="${feedbackId}"]`,
   );
   if (!probe || !detail) return null;
-  detail.scrollIntoView({ block: 'start', behavior: 'instant' });
+  const content = detail.querySelector('[data-cy="help-explanation"]');
+  const anchor = content?.scrollIntoView ? content : detail;
+  anchor.scrollIntoView({ block: 'center', behavior: 'instant' });
   await new Promise((done) =>
     window.requestAnimationFrame(() => window.requestAnimationFrame(done)),
   );
@@ -347,7 +350,7 @@ export async function saveBrowserObservation(directory, observation) {
   return { file, sha256: sha256(text) };
 }
 
-class Cdp {
+export class Cdp {
   constructor(socket) {
     this.socket = socket;
     this.sequence = 0;
@@ -427,7 +430,7 @@ class Cdp {
     return () => this.listeners.delete(callback);
   }
 }
-async function evaluate(cdp, sessionId, expression) {
+export async function evaluate(cdp, sessionId, expression) {
   const value = await cdp.send(
     'Runtime.evaluate',
     { expression, awaitPromise: true, returnByValue: true },
@@ -436,17 +439,50 @@ async function evaluate(cdp, sessionId, expression) {
   demand(!value.exceptionDetails, 'BROWSER_PAGE_SCRIPT_FAILED');
   return value.result?.value;
 }
-async function click(cdp, sessionId, query) {
+export async function measuredControlPoint(query) {
+  const control = document.querySelector(query);
+  if (!control || control.disabled) return null;
+  control.scrollIntoView({ block: 'center', behavior: 'instant' });
+  const point = () => {
+    const r = control.getBoundingClientRect();
+    const x = r.x + r.width / 2,
+      y = r.y + r.height / 2;
+    const hit = document.elementFromPoint(x, y);
+    return r.width > 0 &&
+      r.height > 0 &&
+      control.isConnected &&
+      !control.disabled &&
+      hit &&
+      control.contains(hit)
+      ? { x, y }
+      : null;
+  };
+  const first = point();
+  if (!first) return null;
+  await new Promise((resolve) =>
+    window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)),
+  );
+  const current = point();
+  return current &&
+    Math.abs(current.x - first.x) < 1 &&
+    Math.abs(current.y - first.y) < 1
+    ? current
+    : null;
+}
+export async function click(cdp, sessionId, query) {
   const point = await until(
     () =>
       evaluate(
         cdp,
         sessionId,
-        `(() => {const e=document.querySelector(${JSON.stringify(query)});if(!e||e.disabled)return null;e.scrollIntoView({block:'center',behavior:'instant'});const r=e.getBoundingClientRect();return r.width>0&&r.height>0?{x:r.x+r.width/2,y:r.y+r.height/2}:null;})()`,
+        `(${measuredControlPoint.toString()})(${JSON.stringify(query)})`,
       ),
     'BROWSER_CONTROL_NOT_READY',
     15000,
   );
+  await clickPoint(cdp, sessionId, point);
+}
+async function clickPoint(cdp, sessionId, point) {
   await cdp.send(
     'Input.dispatchMouseEvent',
     { type: 'mousePressed', button: 'left', clickCount: 1, ...point },
@@ -458,7 +494,58 @@ async function click(cdp, sessionId, query) {
     sessionId,
   );
 }
-async function chromeExecutable() {
+
+// This navigation happens before the help button is observed or clicked.
+// Earlier infrastructure attempts stay in the student's paginated history.
+export async function revealAttemptInHistory({
+  readPage,
+  nextPage,
+  timeout = 45000,
+}) {
+  const deadline = Date.now() + timeout;
+  const visited = new Set();
+  while (Date.now() < deadline) {
+    const page = await until(
+      async () => {
+        const value = await readPage();
+        return value && !visited.has(value.first) ? value : null;
+      },
+      'BROWSER_ATTEMPT_NOT_VISIBLE',
+      deadline - Date.now(),
+    );
+    if (page.found) return;
+    demand(page.next, 'BROWSER_ATTEMPT_NOT_VISIBLE');
+    visited.add(page.first);
+    await nextPage(page.next);
+  }
+  throw new EvaluationError('BROWSER_ATTEMPT_NOT_VISIBLE');
+}
+function inspectHistoryPage(navigation, attemptId) {
+  if (window.__alunzaEvaluationNavigation !== navigation) return null;
+  const history = document.querySelector('[data-cy="attempt-history"]');
+  const rows = Array.from(
+    history?.querySelectorAll('[data-cy="attempt-history-row"]') ?? [],
+  );
+  if (!rows.length) return null;
+  const first = rows[0].dataset.attemptId;
+  if (rows.some((row) => row.dataset.attemptId === attemptId))
+    return { first, found: true };
+  const button = Array.from(history.querySelectorAll('button')).find(
+    (item) => !item.disabled && item.textContent.trim() === 'Siguiente página',
+  );
+  if (!button) return { first, found: false, next: null };
+  button.scrollIntoView({ block: 'center', behavior: 'instant' });
+  const rect = button.getBoundingClientRect();
+  return {
+    first,
+    found: false,
+    next:
+      rect.width && rect.height
+        ? { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+        : null,
+  };
+}
+export async function chromeExecutable() {
   const options = [
     process.env.ALUNZA_CHROME_PATH,
     ...(process.platform === 'win32'
@@ -515,10 +602,7 @@ export async function createEvaluationBrowserDriver({
   webOrigin,
 }) {
   evaluationPlanSchema.parse(plan);
-  const expectedWeb =
-    plan.environment === 'TEST'
-      ? 'http://127.0.0.1:3300'
-      : 'http://127.0.0.1:3400';
+  const expectedWeb = evaluationTargetFor(plan).webUrl;
   demand(
     webOrigin === expectedWeb &&
       state.authUrl === plan.destination.authOrigin &&
@@ -601,7 +685,8 @@ export async function createEvaluationBrowserDriver({
           ? { number, path }
           : null;
       } catch (error) {
-        if (error.code !== 'ENOENT') throw error;
+        // On Windows, Chrome can briefly lock this file while writing the port.
+        if (!['ENOENT', 'EBUSY'].includes(error.code)) throw error;
         return null;
       }
     }, 'BROWSER_LAUNCH_TIMEOUT');
@@ -715,16 +800,15 @@ export async function createEvaluationBrowserDriver({
           },
           sessionId,
         );
-        await until(
-          () =>
+        await revealAttemptInHistory({
+          readPage: () =>
             evaluate(
               cdp,
               sessionId,
-              `window.__alunzaEvaluationNavigation===${JSON.stringify(navigation)}&&document.querySelector(${JSON.stringify(`${selector('attempt-history-row')}[data-attempt-id="${attempt.attemptId}"]`)})!==null`,
+              `(${inspectHistoryPage.toString()})(${JSON.stringify(navigation)},${JSON.stringify(attempt.attemptId)})`,
             ),
-          'BROWSER_ATTEMPT_NOT_VISIBLE',
-          45000,
-        );
+          nextPage: (point) => clickPoint(cdp, sessionId, point),
+        });
       } finally {
         await cdp.send(
           'Page.removeScriptToEvaluateOnNewDocument',
@@ -884,15 +968,17 @@ export async function createEvaluationBrowserDriver({
               feedback.available,
             'BROWSER_FEEDBACK_IDENTITY_MISMATCH',
           );
-          painted = await until(
-            () =>
-              evaluate(
-                cdp,
-                sessionId,
-                `(${readPaintedFeedback.toString()})(${JSON.stringify({ attemptId: context.binding.attemptId, requestId: request.id, feedbackId: feedback.id, kind: context.kind, hintLevel: context.hintLevel ?? null })})`,
-              ),
-            'BROWSER_FEEDBACK_RENDER_TIMEOUT',
-          );
+          await until(async () => {
+            painted = await evaluate(
+              cdp,
+              sessionId,
+              `(${readPaintedFeedback.toString()})(${JSON.stringify({ attemptId: context.binding.attemptId, requestId: request.id, feedbackId: feedback.id, kind: context.kind, hintLevel: context.hintLevel ?? null })})`,
+            );
+            // Mounting the response and acknowledging a read can shift its
+            // position. The clock keeps running until the text passes the
+            // actual viewport and hit tests after paint.
+            return painted?.geometryVisible;
+          }, 'BROWSER_FEEDBACK_RENDER_TIMEOUT');
           demand(
             painted.trusted &&
               painted.postCount === 1 &&
@@ -935,6 +1021,32 @@ export async function createEvaluationBrowserDriver({
             cause instanceof EvaluationError
               ? cause
               : new EvaluationError('BROWSER_HELP_FAILED');
+          if (page) {
+            const probe = await evaluate(
+              cdp,
+              page.sessionId,
+              `(() => {
+              const p=window.__alunzaEvaluationProbe, b=document.querySelector(${JSON.stringify(page.buttonSelector)});
+              const r=b?.getBoundingClientRect();
+              const hit=r ? document.elementFromPoint(r.x+r.width/2,r.y+r.height/2) : null;
+              return {trustedClick:p?.trusted===true,postCount:p?.postCount??null,httpStatus:p?.httpStatus??null,buttonPresent:!!b,buttonEnabled:!!b&&!b.disabled,buttonAtPoint:!!hit&&!!b&&b.contains(hit)};
+            })()`,
+            ).catch(() => null);
+            if (probe)
+              await writeFile(
+                join(
+                  localDirectory,
+                  `browser-control-${sha256(input.operationKey)}.json`,
+                ),
+                JSON.stringify({
+                  ...probe,
+                  failureCode: error.code,
+                  dispatchCount,
+                  at: new Date().toISOString(),
+                }) + '\n',
+                { flag: 'wx', mode: 0o600 },
+              );
+          }
           error.browserObservation = browserObservation(
             identity,
             context,

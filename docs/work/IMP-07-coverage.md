@@ -16,7 +16,67 @@ La [matriz estructurada](IMP-07-coverage-matrix.json) es la única lista complet
 Los 27 RF se resumen a partir de sus cuatro escenarios; HU/CU/PT no aumentan
 el número de pruebas ni constituyen un porcentaje de producto terminado.
 
+### Actualización del 29/11/2026
+
+La matriz vigente registra 92 escenarios con comprobaciones completas y 16
+con comprobaciones parciales. Los 108 tienen al menos una comprobación.
+Para HU-007-E2, la [prueba HTTP](../../tests/integration/zzzzzzzz-progress.test.cjs)
+partió de tres publicaciones y un ejercicio completado con Docker. La API devolvió
+`422 VALIDATION_FAILED` ante dos identificadores malformados y los límites
+de paginación 0 y 101. Después de cada rechazo, la lectura por API conservó
+el avance 1/1 y PostgreSQL conservó actividades, asignaciones, intento y eventos.
+En el [recorrido en Chrome](../../tests/e2e/submit-persistence/flow.cy.ts),
+la estudiante abrió un enlace inválido y reintentó la consulta. Vio un mensaje
+de error en ambas ocasiones, sin ejercicios ni avance en esa pantalla. Al volver
+a su actividad válida recuperó el avance 1/2 y el profesor pudo consultar el
+intento original. Ambos informes identifican la misma huella de fuentes y están
+referenciados en la matriz. El recorrido de navegador se reproduce mediante
+`npm run local:verify:submit`.
+
+SEC-12 y RNF-POR-01 incorporan el [ensayo de restauración de la demo](LOCAL-recuperacion-demo-2026-11-26.md).
+El 29/11 se cotejó el informe de ese ensayo con su resultado registrado. La
+restauración de la versión de entrega en su destino sigue pendiente. La tabla
+del 03/11 conserva los conteos originales de aquella auditoría.
+
 ## Candidato y procedencia
+
+### Demo canónica local del 30/11/2026
+
+RNF-POR-02 y ORG-005 incorporan el [registro de IMP-08.02](IMP-08-02-demo-canonica.md).
+La entrada `npm run local:verify:demo` repite ambas cargas, comprueba las
+relaciones y los originales en Storage y ejecuta el recorrido de tres roles
+en la misma base. El profesor A pierde y recupera el acceso a A2 con el JWT
+original. Las 108 filas HU conservan 92 escenarios con comprobaciones completas
+y 16 con comprobaciones parciales. La revisión docente y la promoción siguen
+pendientes.
+
+### Observabilidad local del 30/11/2026
+
+RNF-POR-03 incorpora el [registro de IMP-08.03](IMP-08-03-operacion-local.md).
+`npm run local:observe` correlacionó en DEMO la petición, el intento, la
+ejecución y los trabajos de ayuda. `npm run local:verify:operations` comprobó
+en SUBMIT la degradación de generación TEST y la caída y recuperación de
+PostgreSQL. La repetición del envío confirmó el mismo intento. La cobertura
+sigue **parcial** hasta comprobar los proveedores reales, el consumo en destino
+y la recepción de avisos. El ensayo con otro operador y la aceptación humana
+siguen pendientes.
+
+### Recuperación local de la versión del 30/11/2026
+
+`npm run local:verify:rollback` retiró la revisión de la API que devolvía
+503 al leer un intento. La revisión compatible recuperó la entrega guardada
+durante el fallo y admitió otra con el mismo esquema. El
+ensayo comprobó que la historia anterior y el build web se conservaron.
+
+En una copia separada del respaldo `c259043638ee` se recuperaron 88 tablas,
+30 migraciones y seis objetos de Storage. Los tres roles releyeron su historia.
+La misma sesión estudiantil obtuvo 200, 403 y 200 al deshabilitar y restituir
+la cuenta ficticia. SEC-12 conserva su verificación en el ambiente de prueba.
+RNF-POR-01 sigue parcial por la reproducción humana y el despliegue híbrido.
+El punto WAL y los tiempos medidos corresponden al ensayo del Lenovo. DEC-009
+mantiene abiertos los objetivos de recuperación. [Registro de IMP-08.04](IMP-08-04-recuperacion-local.md).
+
+### Base de la auditoría
 
 La base auditada es `b12fb6fb13b8de5e4f664270fe1a5108739c0aa9`, rama
 `codex/imp-06-07-integration`, con 694 fuentes y SHA-256

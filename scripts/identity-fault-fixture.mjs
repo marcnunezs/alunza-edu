@@ -1,5 +1,6 @@
 import pg from 'pg';
-import { testTarget, assertRuntimeTarget } from './local-target.mjs';
+import { assertRuntimeTarget } from './local-target.mjs';
+import { integrationTarget as testTarget } from './integration-target.mjs';
 
 function assertTestDatabase(state) {
   let database;

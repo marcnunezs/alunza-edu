@@ -300,7 +300,7 @@ export async function prepareSignalUpgrade({ ctx, state }) {
         retroactiveEpisodes: 0,
       };
     } finally {
-      await database?.onModuleDestroy();
+      await database?.onApplicationShutdown();
       await client.end();
     }
   };

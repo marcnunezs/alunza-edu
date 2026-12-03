@@ -6,7 +6,51 @@ La solicitud autoriza comparar alternativas, recomendar una y preparar un candid
 
 Alcance: RF/HU/CU/PT-008/009/010/011/014; RNF-REN-02, SEG-04, CON-01/04 y POR-01/03; SEC-06; DEC-003/004/007/008. Fuentes de contrato: [ejecución](../../specs/13-ejecucion-controlada.md), [calidad](../../specs/10-calidad-y-pruebas.md), [decisiones](../../specs/00-fuentes-y-decisiones.md) y [alternativas del 12/11](IMP-03-ejecutor-linux-plan.md).
 
+## Revisión y decisión del 29/11/2026
+
+**IMP-03.07 sigue pendiente para producción.** La referencia del SDK de Vercel asigna 2048 MB por vCPU a la microVM y su guía de Docker documenta contenedores anidados. En la documentación pública consultada no se identificó una garantía de que se pueda imponer un máximo agregado de 128 MiB al proceso estudiantil y sus descendientes dentro de esa VM. Soporte identificó la microVM como la frontera de recursos garantizada el 12/11. Un nuevo ensayo en Vercel tendría fundamento si el proveedor documenta un mecanismo soportado para esa segunda capa. La API restringe hoy el adaptador Vercel a preproducción. [Referencia del SDK](https://vercel.com/docs/sandbox/sdk/javascript), [Docker en Vercel](https://vercel.com/kb/guide/docker), [respuesta de soporte](IMP-03-sandbox.md#respuesta-del-ingeniero-de-vercel-del-12112026) y [configuración de la API](../../apps/api/src/config.ts).
+
+El candidato Linux `.13` ya se ejecutó en el Ryzen con una VM desechable por admisión. Pasaron los 20 controles adversariales y las 40 ejecuciones normales del candidato físico. En Chrome, la API y la base reales completaron 20 RUN8 y 20 SUBMIT8 con p95 hasta resultado visible de **4,762 s** y **4,516 s** respectivamente. La campaña usó navegador caliente y red local. Con dos instancias de API y un solo puesto compartido, ocho de 24 solicitudes fueron admitidas y las otras 16 se rechazaron sin generar intentos. Quedan por medir arranques en frío, concurrencia admitida y retiro en el destino remoto conforme a G5–G7. [Candidato físico](IMP-03-candidato-fisico-13.md) y [resultados de navegador y capacidad](IMP-03-navegador-capacidad-13.md).
+
+El 26 y el 27/11 se probó en el perfil Docker local que se recupera el envío tras fallar el guardado y que un cierre de actividad a ambos lados de la admisión conserva el resultado previsto. Estas pruebas cubren la persistencia y la regla de admisión en ese perfil. [Fallo de guardado](IMP-07-03-fallo-guardado-local.md) y [cierre y admisión](IMP-07-03-cierre-admision-local.md).
+
+**Decisión del responsable de producto, 29/11/2026.** «Admitir una VM Linux desechable por ejecución como candidata de preproducción y preparar su integración». Se adopta `.13` como punto de partida para diseñar un ensayo en un único destino. El aprovisionamiento y el gasto requieren autorización expresa para ese ensayo. La selección productiva y cualquier sustitución de AD-ARQ-001 se resuelven después de medir G0–G7 y registrar la decisión de arquitectura.
+
+### Preparar un destino sin conectarse
+
+Desde la raíz del workspace con las dependencias del proyecto y `@alunza/contracts` compilado, ejecutar el [comprobador de preparación](../../scripts/linux-vm-preproduction-plan.mjs) con el [plan de ejemplo](../../infra/preproduction/linux-vm-plan.example.json).
+
+```sh
+node scripts/linux-vm-preproduction-plan.mjs --plan infra/preproduction/linux-vm-plan.example.json
+```
+
+La herramienta verifica los siete identificadores del candidato de la campaña física `browser-03` y lee los bytes del broker y del punto de entrada del huésped del checkout. Valida la envolvente exterior e interior, los plazos de operación, limpieza y TTL del [protocolo local](../../infra/runner/linux-vm/README.md), las exigencias de transporte privado, recuperación y el perfil de medición de G6. El ejemplo deja el destino abierto y termina con `INCOMPLETE_PLAN` (código 2).
+
+Para un destino nuevo, indicar en `target` el operador, región o emplazamiento, perfil de cómputo, identidad del servicio, canal privado autenticado, identidad del guardián, mecanismo de retiro e inventario del ensayo. El guardián debe poder retirar la VM aunque caigan la API o el supervisor. Cuando servicio y guardián comparten cuenta, registrar ambos roles y el mecanismo que mantiene el retiro independiente. Vincular el expediente técnico por SHA-256. En `estimate`, consignar moneda (`currency`), tope de coste en su unidad menor (`maximumMinorUnits`) y duración máxima en segundos (`maximumDurationSeconds`). Un campo ausente o nulo queda pendiente. Un valor de tipo, formato o rango incorrecto invalida el plan.
+
+```sh
+node scripts/linux-vm-preproduction-plan.mjs --plan /ruta/plan.json --kit-manifest /ruta/kit-api-manifest.json --target-dossier /ruta/expediente.md
+```
+
+El comprobador compara los bytes del manifiesto JSON del kit con el hash medido y el expediente con el hash de la propuesta de destino. Con ambas coincidencias y todos los campos válidos emite `READY_FOR_TECHNICAL_REVIEW` (0). Un documento inválido o una identidad distinta terminan con 1. La revisión técnica debe comprobar las condiciones declaradas, los discos del kit, el transporte y los gates del destino. El informe incluye la huella del plan, mantiene G7 sin medir y las admisiones deshabilitadas. En el laboratorio se conserva la configuración existente de `local-vm`.
+
+El 29/11, al entregar el [manifiesto conservado en el laboratorio](../../.local/preproduction/imp-03-07/physical-api-13-20261117/kit-api-manifest.json) al comprobador, coincidieron el kit, el broker y el huésped de la campaña. El resultado fue `INCOMPLETE_PLAN` por faltar los datos del destino y su expediente. La comprobación fue local, con cero solicitudes al proveedor.
+
+### Disponibilidad del equipo Linux propio
+
+El 29/11/2026 a las 08:21 de Santiago el equipo `alunza-lab` respondió desde Lenovo por la LAN. Se usó una sesión SSH de solo lectura con la identidad y la clave de host Ed25519 fijadas en el laboratorio. El equipo informó AMD Ryzen 5 2600, 12 CPU lógicas disponibles, 15,6 GiB de memoria total y Linux 6.8.0-149-generic. La cuenta del laboratorio tenía acceso de lectura y escritura al dispositivo KVM. Docker estaba activo y la consulta de procesos no observó QEMU en ejecución. La comprobación no inició servicios, túneles ni huéspedes. [Guía del equipo](IMP-03-guia-arranque-ryzen.md) y [procedimiento de acceso al laboratorio](../guides/validacion-local-navegador-13.md).
+
+El Ryzen queda identificado como opción concreta para un **ensayo privado de preproducción**. Los hashes del manifiesto, el broker y la entrada del huésped medidos directamente en el equipo coinciden con `browser-03`. El [expediente del Ryzen](IMP-03-destino-privado-ryzen.md) y su [borrador de destino](../../infra/preproduction/linux-vm-ryzen.draft.json) identifican el equipo, los roles locales y el mecanismo de retiro. Desde Lenovo se puede comprobar todo lo disponible sin volver a conectar al Ryzen.
+
+```sh
+node scripts/linux-vm-preproduction-plan.mjs --plan infra/preproduction/linux-vm-plan.example.json --target-draft infra/preproduction/linux-vm-ryzen.draft.json --kit-manifest .local/preproduction/imp-03-07/physical-api-13-20261117/kit-api-manifest.json
+```
+
+El borrador aporta el destino al plan base y carga su expediente versionado. La [campaña Lenovo–Ryzen](IMP-03-preproduccion-lenovo-ryzen.md) identifica el canal SSH, el inventario y la ventana de medición del laboratorio. La medición del coste eléctrico y el presupuesto de operación para un servicio permanente quedan pendientes. Para otro equipo, usar una copia privada del plan y el comando de la sección anterior. La salida de revisión documental conserva las admisiones cerradas.
+
 ## Recomendación
+
+El [ensayo privado del 29/11](IMP-03-ensayo-privado-ryzen-2026-11-29.md) verificó un RUN y el retiro de una VM en el Ryzen. Posteriormente se conectó la API de preproducción del Lenovo al Ryzen para [medir SUBMIT y comprobar la persistencia](IMP-03-preproduccion-lenovo-ryzen.md). El perfil de aceptación G6/G7 exige más muestras y condiciones de carga y recuperación.
 
 **Seguir con Linux controlado por Alunza, con un huésped virgen y desechable de 1 vCPU/2048 MiB por RUN o SUBMIT, reutilizando Docker, systemd, crun 1.31 y QuickJS/WASM dentro del huésped.** Es el camino con evidencia local de control de memoria agregada y mayor reutilización del ejecutor existente. Es una recomendación de candidato, no una declaración de cumplimiento productivo.
 

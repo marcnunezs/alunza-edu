@@ -54,6 +54,102 @@ describe('remote operation boundary', () => {
     manifest.targets.supabase.serviceRoleKey = 'sensitive';
     expect(() => validateManifest(manifest)).toThrow();
   });
+  test.each(['managed-identity', 'api-key'])(
+    'material worker uses the selected %s profile without needing a generation deployment',
+    async (authMode) => {
+      const manifest = await preparedManifest();
+      manifest.materialsWorker = {
+        authMode,
+        embeddingModel: 'text-embedding-3-small',
+        configurationId: 'materials-v1',
+      };
+      manifest.targets.azureOpenAi.generationDeployment = null;
+      manifest.remote.allowedOperations = ['azure:deploy', 'materials:operate'];
+      const { parameters } = publicParameters(manifest, true, {}, true);
+      expect(parameters).toMatchObject({
+        materialsWorkerEnabled: { value: true },
+        materialsAuthMode: { value: authMode },
+        materialsAzureEndpoint: {
+          value: manifest.targets.azureOpenAi.endpoint,
+        },
+        materialsEmbeddingDeployment: {
+          value: manifest.targets.azureOpenAi.embeddingDeployment,
+        },
+        materialsEmbeddingDimensions: { value: 1536 },
+        materialsEmbeddingModel: {
+          value: manifest.materialsWorker.embeddingModel,
+        },
+        materialsConfigurationId: {
+          value: manifest.materialsWorker.configurationId,
+        },
+      });
+      expect(parameters.materialsStorageKey).toBeUndefined();
+      expect(parameters.materialsAzureApiKey).toBeUndefined();
+      expect(
+        publicParameters(manifest, true).parameters.materialsWorkerEnabled,
+      ).toBeUndefined();
+    },
+  );
+  test.each([
+    [
+      'probe only',
+      (m) => {
+        m.remote.allowedOperations = ['azure:deploy', 'probe:ai'];
+      },
+    ],
+    [
+      'no Azure deployment approval',
+      (m) => {
+        m.remote.allowedOperations = ['materials:operate'];
+      },
+    ],
+    [
+      'missing profile',
+      (m) => {
+        delete m.materialsWorker;
+      },
+    ],
+    [
+      'secret in public profile',
+      (m) => {
+        m.materialsWorker.apiKey = 'secret';
+      },
+    ],
+    [
+      'interactive auth',
+      (m) => {
+        m.materialsWorker.authMode = 'azure-cli';
+      },
+    ],
+    [
+      'missing deployment',
+      (m) => {
+        m.targets.azureOpenAi.embeddingDeployment = null;
+      },
+    ],
+    [
+      'incompatible dimensions',
+      (m) => {
+        m.targets.azureOpenAi.embeddingDimensions = 1537;
+      },
+    ],
+    [
+      'missing endpoint',
+      (m) => {
+        m.targets.azureOpenAi.endpoint = null;
+      },
+    ],
+  ])('material worker rejects %s before deployment', async (_name, mutate) => {
+    const manifest = await preparedManifest();
+    manifest.remote.allowedOperations = ['azure:deploy', 'materials:operate'];
+    manifest.materialsWorker = {
+      authMode: 'managed-identity',
+      embeddingModel: 'text-embedding-3-small',
+      configurationId: 'materials-v1',
+    };
+    mutate(manifest);
+    expect(() => publicParameters(manifest, true, {}, true)).toThrow();
+  });
   test('target and Supabase project are pinned together', async () => {
     const manifest = await preparedManifest();
     manifest.targets.supabase.authUrl =
@@ -133,5 +229,34 @@ describe('remote operation boundary', () => {
     expect(template).toContain(
       "{ name: 'DATABASE_SSL_CA', secretRef: 'database-ca' }",
     );
+  });
+  test('ACA materials wires the embedding-only environment, credentials and idle replica exclusively into the API', async () => {
+    const template = await readFile(
+      new URL('../../infra/preproduction/main.bicep', import.meta.url),
+      'utf8',
+    );
+    const api = template.slice(
+      template.indexOf("resource api '"),
+      template.indexOf("resource job '"),
+    );
+    const job = template.slice(template.indexOf("resource job '"));
+    expect(template).toContain('param materialsWorkerEnabled bool = false');
+    expect(template).toMatch(/@secure\(\)\r?\nparam materialsStorageKey/);
+    expect(template).toMatch(/@secure\(\)\r?\nparam materialsAzureApiKey/);
+    expect(api).toContain('materialsWorkerEnabled ? concat([');
+    expect(api).toContain(
+      "{ name: 'SUPABASE_SECRET_KEY', secretRef: 'materials-storage-key' }",
+    );
+    expect(api).toContain(
+      "{ name: 'AI_AZURE_API_KEY', secretRef: 'materials-ai-key' }",
+    );
+    expect(api).toContain(
+      "{ name: 'AI_MANAGED_IDENTITY_CLIENT_ID', value: materialsIdentity!.properties.clientId }",
+    );
+    expect(api).toContain("value: '${materialsAzureEndpoint}/openai/v1/'");
+    expect(api).toContain('minReplicas: materialsWorkerEnabled ||');
+    expect(api).not.toContain('AI_GENERATION_');
+    expect(job).not.toContain('materials-storage-key');
+    expect(job).not.toContain('materialsIdentity');
   });
 });

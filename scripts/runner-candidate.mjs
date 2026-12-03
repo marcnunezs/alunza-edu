@@ -49,6 +49,21 @@ const pdfFixtures = new Set([
   'fixtures/demo/materials/a1-funciones.pdf',
   'fixtures/demo/materials/a2-pruebas.pdf',
 ]);
+// The historical reports link to these six versioned screenshots.
+const reportImageHashes = {
+  'docs/work/evidence/imp-02/imp02-admin-conceptos.png':
+    'b107f1e6bd8d1fe0b9f9b1c3964c9b0d4c18138f9aa460f1c9d4ed7cfe72d21f',
+  'docs/work/evidence/imp-02/imp02-admin-cursos.png':
+    'e2fd57ebf063ebaec5de1e122ec70532e10902483a01ecefcb9812deb172bb3b',
+  'docs/work/evidence/imp-02/imp02-estudiante-editor.png':
+    '601ffebcd5aed0beba288789f71286feeb8e5b82c246c253b4479a051502d1f3',
+  'docs/work/evidence/imp-03/imp03-cerrada.png':
+    '07c6f819d307551b436bf36bd2e95194ce441d3dcada1ea73a568a0b400d406e',
+  'docs/work/evidence/imp-03/imp03-ejecucion.png':
+    'caae29e2687c8adaa9e52be3cb55ce573b1a28837eb05e1aafa01dcbaf40f335',
+  'docs/work/evidence/imp-03/imp03-historial.png':
+    'f036298711930fc18b4ea56f374468d9a4c9e41829277356a62ba2f53f76f959',
+};
 const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 const blockedParts = new Set([
   '.git',
@@ -60,6 +75,8 @@ const blockedParts = new Set([
   'coverage',
   '.next',
   '.next-e2e',
+  '.next-local-demo',
+  '.next-local-verification',
   '.temp',
   '.branches',
   'screenshots',
@@ -90,6 +107,7 @@ export function sourcePathAllowed(path) {
   if (
     rootFiles.has(path) ||
     Object.hasOwn(fixtureHashes, path) ||
+    Object.hasOwn(reportImageHashes, path) ||
     pdfFixtures.has(path)
   )
     return true;
@@ -97,6 +115,8 @@ export function sourcePathAllowed(path) {
     [
       'apps/web/.env.example',
       'infra/preproduction/runtime.env.example',
+      'infra/runner/linux-vm/.gitattributes',
+      'infra/runner/linux-vm/cold-profile/alunza-single-docker.service',
       'supabase/.gitignore',
     ].includes(path)
   )
@@ -168,6 +188,13 @@ async function realDirectory(path) {
 }
 
 function inspectContent(path, bytes) {
+  if (Object.hasOwn(reportImageHashes, path)) {
+    requireCondition(
+      hash(bytes) === reportImageHashes[path],
+      'REPORT_IMAGE_CHANGED',
+    );
+    return;
+  }
   if (Object.hasOwn(fixtureHashes, path)) {
     requireCondition(
       hash(bytes) === fixtureHashes[path],

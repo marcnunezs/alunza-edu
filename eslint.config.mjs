@@ -9,6 +9,8 @@ export default tseslint.config(
       '**/dist/**',
       '**/.next/**',
       '**/.next-e2e/**',
+      '**/.next-local-demo/**',
+      '**/.next-local-verification/**',
       '**/node_modules/**',
       '**/next-env.d.ts',
       '**/coverage/**',

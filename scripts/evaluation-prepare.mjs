@@ -26,6 +26,11 @@ import {
   evaluationPlanSchema,
   preparationFingerprint,
 } from './evaluation-manifest.mjs';
+import { localAiTarget } from './local-target.mjs';
+import {
+  cleanLocalAiAttempts,
+  prepareLocalAiCases,
+} from './local-ai-cases.mjs';
 
 // Author labels concern whether the authorized document supports this actual
 // programming problem. Other JavaScript topics are near negatives; a different
@@ -76,6 +81,7 @@ export async function prepareEvaluation({
   state,
   directory,
   runId = randomUUID(),
+  reuseCleanFrom,
 }) {
   const plan = evaluationPlanSchema.parse(raw);
   if (
@@ -132,10 +138,17 @@ export async function prepareEvaluation({
   };
   if (prepared.planHash !== preparationFingerprint(plan))
     throw new EvaluationError('PREPARE_PLAN_CHANGED');
+  if (
+    journal.value.prepared &&
+    (prepared.reuseCleanFrom ?? null) !== (reuseCleanFrom ?? null)
+  )
+    throw new EvaluationError('PREPARE_REUSE_RUN_CHANGED');
+  if (reuseCleanFrom) prepared.reuseCleanFrom = reuseCleanFrom;
   journal.value.prepared = prepared;
   async function create(name, actor, path, body, revision) {
     const intent = await journal.intent(name, { actor, path, body, revision });
     if (intent.result) return intent.result;
+    const deadline = Date.now() + 120_000;
     for (;;) {
       try {
         const result = await client.product(actor, path, {
@@ -150,7 +163,11 @@ export async function prepareEvaluation({
         await journal.save();
         return result;
       } catch (error) {
-        if (error.status !== 429) throw error;
+        const pendingDelivery =
+          plan.destination.projectId === localAiTarget.projectId &&
+          (error.status === 503 || error.code === 'REQUEST_IN_PROGRESS') &&
+          Date.now() < deadline;
+        if (error.status !== 429 && !pendingDelivery) throw error;
         await delay(1000);
       }
     }
@@ -258,12 +275,33 @@ export async function prepareEvaluation({
     if (prepared.cases.some((entry) => entry.name === name)) return;
     const assignment = scope.exercises[0];
     const body = { code, exerciseVersionId: assignment.exerciseVersionId };
-    const saved = await create(
-      `attempt:${name}`,
-      student.id,
-      `/activities/${scope.id}/exercises/${assignment.id}/attempts`,
-      body,
-    );
+    const path = `/activities/${scope.id}/exercises/${assignment.id}/attempts`;
+    let saved = await create(`attempt:${name}`, student.id, path, body);
+    if (plan.destination.projectId === localAiTarget.projectId) {
+      for (
+        let retry = 1;
+        saved.technicalResult.infrastructureStatus === 'FAILED';
+        retry++
+      ) {
+        // Each failed academic attempt stays persisted. Only a confirmed
+        // infrastructure failure permits issuing a fresh transport key.
+        prepared.infrastructureRetries ??= {};
+        const previous = prepared.infrastructureRetries[name] ?? [];
+        const failures = Array.isArray(previous) ? previous : [previous];
+        if (!failures.includes(saved.attemptId)) failures.push(saved.attemptId);
+        prepared.infrastructureRetries[name] = failures;
+        await journal.save();
+        if (retry > 5)
+          throw new EvaluationError(`PREPARED_INFRASTRUCTURE_${name}`);
+        const operation =
+          retry === 1
+            ? `attempt-replacement:${name}`
+            : `attempt-replacement-${retry}:${name}`;
+        if (!journal.value.operations[operation])
+          await delay(Math.min(30_000, 5_000 * retry));
+        saved = await create(operation, student.id, path, body);
+      }
+    }
     if (saved.technicalResult.diagnosisCode !== expectedDiagnosis)
       throw new EvaluationError(`PREPARED_DIAGNOSIS_${name}`);
     const binding = {
@@ -289,7 +327,7 @@ export async function prepareEvaluation({
     });
     await journal.save();
   }
-  try {
+  async function prepareGeneralCases() {
     const scopes = [];
     for (let i = 0; i < classes.length; i++) {
       const classroom = classes[i];
@@ -434,6 +472,28 @@ export async function prepareEvaluation({
             }
           : {}),
       });
+    }
+  }
+  try {
+    if (plan.destination.projectId === localAiTarget.projectId) {
+      await prepareLocalAiCases({
+        prepared,
+        students,
+        client,
+        activity,
+        attempt,
+        runId,
+        latency: plan.budgets.EVALUATION.maxCalls > 0,
+        calibrationProtocol: plan.calibrationProtocol,
+        profiles: ['serial', 'concurrent'].filter(
+          (profile) => plan.latency[`${profile}Attempts`] === 25,
+        ),
+        cleanAttempts: reuseCleanFrom
+          ? await cleanLocalAiAttempts(state, plan, reuseCleanFrom)
+          : [],
+      });
+    } else {
+      await prepareGeneralCases();
     }
     prepared.corpusHash = sha256(
       JSON.stringify(

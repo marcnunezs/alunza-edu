@@ -10,6 +10,193 @@
   "humanAcceptance": "not-recorded",
   "evidence": [
     {
+      "id": "EV-rollback-local-20261130",
+      "path": "docs/work/IMP-08-04-recuperacion-local.md",
+      "selector": "7424ddc0-ac75-432b-90d0-15c0f78b7d7f",
+      "result": "passed",
+      "environment": "LAB TEST",
+      "provider": "DOCKER",
+      "candidate": {
+        "commit": "a265b95c68d8b55f93a81756f01752de19985c70",
+        "sourceDigest": "08bf4b9ffa048a66ca2ec26eeed10b3b7e9f53d169ac8bec9fb1037e9e92c435"
+      },
+      "recordedAt": "2026-11-30",
+      "provenance": "record",
+      "claim": "historical",
+      "limitation": "La huella identifica las herramientas de IMP-08.04. Las revisiones de API proceden del paquete verificado de IMP-08.03. Ensayo en SUBMIT con Docker y el mismo build web. El rollback en el destino híbrido queda pendiente.",
+      "sha256": "abec959f05eda3dd79c467523d802fd0bfd677cddc0fb21969250263e60680d9"
+    },
+    {
+      "id": "EV-restauracion-candidato-local-20261130",
+      "path": "docs/work/IMP-08-04-recuperacion-local.md",
+      "selector": "551802c4420b",
+      "result": "passed",
+      "environment": "LOCAL",
+      "provider": "DOCKER",
+      "candidate": {
+        "commit": "a265b95c68d8b55f93a81756f01752de19985c70",
+        "sourceDigest": "08bf4b9ffa048a66ca2ec26eeed10b3b7e9f53d169ac8bec9fb1037e9e92c435"
+      },
+      "recordedAt": "2026-11-30",
+      "provenance": "record",
+      "claim": "historical",
+      "limitation": "Copia privada del candidato en volúmenes nuevos del Lenovo. Se autenticaron tres roles ficticios y se releyó la ayuda guardada. Siguen pendientes el ensayo humano, el destino remoto y los objetivos de recuperación de DEC-009.",
+      "sha256": "abec959f05eda3dd79c467523d802fd0bfd677cddc0fb21969250263e60680d9"
+    },
+    {
+      "id": "EV-operacion-local-20261130",
+      "path": "docs/work/IMP-08-03-operacion-local.md",
+      "selector": "be3c51cd-e8ca-4540-b9bd-27d1505ccfb2",
+      "result": "passed",
+      "environment": "LAB TEST",
+      "provider": "MIXED",
+      "candidate": {
+        "commit": "a265b95c68d8b55f93a81756f01752de19985c70",
+        "sourceDigest": "3357592a29cfae515a7a6116a6b0f7ed1d2686e06343e25555a21c62ab9e05fa"
+      },
+      "recordedAt": "2026-11-30",
+      "provenance": "record",
+      "claim": "historical",
+      "limitation": "Traza de DEMO y fallas en SUBMIT desechable del Lenovo con Supabase, Docker y ayuda TEST. Quedan pendientes operación en destino, región, cuotas externas, facturación y revisión humana.",
+      "sha256": "375012cc7077aa5e2af21a047f075f4a8c44ba58e009bd0965b308564b741af7"
+    },
+    {
+      "id": "EV-demo-canonica-local-20261130",
+      "path": "docs/work/IMP-08-02-demo-canonica.md",
+      "selector": "232e0f1b-3304-4166-9dd7-979ec3a8facc",
+      "result": "passed",
+      "environment": "LAB TEST",
+      "provider": "MIXED",
+      "candidate": {
+        "commit": "a265b95c68d8b55f93a81756f01752de19985c70",
+        "sourceDigest": "43df4fc29feb96ebf63e633c79897280452405641471320afc7cd2d3ea64b88a"
+      },
+      "recordedAt": "2026-11-30",
+      "provenance": "record",
+      "claim": "historical",
+      "limitation": "Ejecución local con Supabase, Docker y ayuda TEST. Los ejemplos a reloj fijo son ficticios. Persiste la revisión humana del guion.",
+      "sha256": "80fb2412105093fa2451d4b00dd10e2d6ccb47589024c1b8a3970c1d2df45c4c"
+    },
+    {
+      "id": "EV-reproduction-local-20261130",
+      "path": "docs/work/IMP-08-01-reproduccion-local.md",
+      "selector": "dc8641ee-5a6f-417e-9bbc-0e4bf9e43c2d",
+      "result": "passed",
+      "environment": "LOCAL",
+      "provider": "DOCKER",
+      "candidate": {
+        "commit": "a265b95c68d8b55f93a81756f01752de19985c70",
+        "sourceDigest": "25080810b6c9830b9b349a1a7fa2fff82885e82cadcd547b79f3cbe31da0c248"
+      },
+      "recordedAt": "2026-11-30",
+      "provenance": "record",
+      "claim": "historical",
+      "limitation": "Copia limpia en el mismo Lenovo, Supabase CLI, Docker y Compose locales con IA TEST. El ensayo incluye relectura de la historia desde Chrome y recuperación de un lock simulado. La reproducción humana y el despliegue híbrido quedan pendientes.",
+      "sha256": "7ea95236979f9a3fee4fecb1a9902a6f0aa13245c03963b0f64b2caddefe8366"
+    },
+    {
+      "id": "EV-activity-query-browser-20261129",
+      "path": ".local/reports/imp-07/history/submit-persistence-1795951409845-d4d5af47-7fbe-4697-b9ab-4a36a552f580.json",
+      "selector": "\"id\": \"RF-010/011/014\"",
+      "result": "passed",
+      "environment": "LAB TEST",
+      "provider": "TEST",
+      "candidate": {
+        "commit": "a265b95c68d8b55f93a81756f01752de19985c70",
+        "sourceDigest": "4853a13ec67faf2aa1c71bc2c6a9ec98a7329dfcff2e7986279642ada2fcef06"
+      },
+      "recordedAt": "2026-11-29",
+      "provenance": "report",
+      "claim": "historical",
+      "limitation": "El caso de recuperación del envío incluye el enlace inválido, el reintento de consulta y la vuelta a la actividad válida con avance 1/2. Chrome 158 y la API del perfil local; la paginación inválida se comprobó por HTTP en la misma huella de fuentes.",
+      "sha256": "1c98e5d39b192b2739b2f053d7013fc1cea5d5c32dfa8a704a011451eb7b019c"
+    },
+    {
+      "id": "EV-activity-query-http-20261129",
+      "path": ".local/reports/imp-07/history/invalid-activity-query-http-1795951056963-44a8caa4-21ff-4285-9e7a-ea39748fe874.json",
+      "selector": "\"id\": \"ALZ-HU-007-E2\"",
+      "result": "passed",
+      "environment": "LAB TEST",
+      "provider": "DOCKER",
+      "candidate": {
+        "commit": "a265b95c68d8b55f93a81756f01752de19985c70",
+        "sourceDigest": "4853a13ec67faf2aa1c71bc2c6a9ec98a7329dfcff2e7986279642ada2fcef06"
+      },
+      "recordedAt": "2026-11-29",
+      "provenance": "report",
+      "claim": "historical",
+      "limitation": "Estudiante inscrita, API, ejecutor Docker y PostgreSQL locales. Tras cada uno de cuatro rechazos, coincidieron las publicaciones, el avance y los hechos persistidos con el control positivo previo.",
+      "sha256": "4520ca613f79a6a45e50bb1dfc94d6766a2a65f40d64d4ceee1a7588560057dd"
+    },
+    {
+      "id": "EV-restore-demo-20261126",
+      "path": "docs/work/LOCAL-recuperacion-demo-2026-11-26.md",
+      "selector": "restore-87d76dc2695d.json",
+      "result": "passed",
+      "environment": "LOCAL",
+      "provider": "DOCKER",
+      "candidate": {
+        "commit": "2c8239a4a55e7a1f768fc78a7becffbd22d1950f",
+        "sourceDigest": "640219f8ccd09b1181dcd0d651ca4101db8f5e25c076ec62947e17a0b61ffe0e"
+      },
+      "recordedAt": "2026-11-26",
+      "provenance": "record",
+      "claim": "historical",
+      "limitation": "Ensayo de la demo en volúmenes locales vacíos. El informe privado de la corrida tiene SHA-256 8174033c6216541aa52046c39fc4b95b820d56c638535ddbbdda3ebd748fe9d6. La recuperación del despliegue remoto y de futuras versiones se verifica en sus respectivos destinos.",
+      "sha256": "dc3853bf279ab77e2fb537c3387bbe14238d47cad362c6043b1c8c823b000f8f"
+    },
+    {
+      "id": "EV-submit-persistence-20261127",
+      "path": ".local/reports/imp-07/history/submit-persistence-1795773742087-14fe9b74-5b91-4407-ab44-9acb29bf270c.json",
+      "selector": "\"stage\": \"commit-failed\"",
+      "result": "passed",
+      "environment": "LAB TEST",
+      "provider": "TEST",
+      "candidate": {
+        "commit": "a265b95c68d8b55f93a81756f01752de19985c70",
+        "sourceDigest": "45597503d35c14bd733c24dd8a538df7bad2929cc2d37c1f0d7d801bb2bb270e"
+      },
+      "recordedAt": "2026-11-27",
+      "provenance": "report",
+      "claim": "historical",
+      "limitation": "El escenario local de persistencia volvió a pasar sobre las mismas fuentes que los tres casos de admisión. El proveedor TEST tuvo cero llamadas durante el fallo y registró un embedding al pedir ayuda después de guardar.",
+      "sha256": "c584b9fb737129054dff7f28841fac7041e411f1357f627864d9951f21aaca31"
+    },
+    {
+      "id": "EV-submit-admission-20261127",
+      "path": ".local/reports/imp-07/history/submit-admission-1795773579364-1fed9ab1-7af4-440f-ac37-f1d85cc0958a.json",
+      "selector": "\"id\": \"CLOSE-AFTER\"",
+      "result": "passed",
+      "environment": "LAB TEST",
+      "provider": "TEST",
+      "candidate": {
+        "commit": "a265b95c68d8b55f93a81756f01752de19985c70",
+        "sourceDigest": "45597503d35c14bd733c24dd8a538df7bad2929cc2d37c1f0d7d801bb2bb270e"
+      },
+      "recordedAt": "2026-11-27",
+      "provenance": "report",
+      "claim": "historical",
+      "limitation": "Tres casos de Chrome en el laboratorio, con cierres a ambos lados de la admisión y entrada de 65.537 bytes UTF-8. El envío admitido conservó un único intento y una sola ejecución después del cierre y de repetir su clave.",
+      "sha256": "6c39b9a94be6b92234be48e142b9d49edbb9c246c052dd4f8f6826798b5bef9d"
+    },
+    {
+      "id": "EV-submit-persistence-20261126",
+      "path": ".local/reports/imp-07/history/submit-persistence-1795726298688-e2413e58-9ba4-424a-bf18-c62350f47485.json",
+      "selector": "\"stage\": \"commit-failed\"",
+      "result": "passed",
+      "environment": "LAB TEST",
+      "provider": "TEST",
+      "candidate": {
+        "commit": "a265b95c68d8b55f93a81756f01752de19985c70",
+        "sourceDigest": "6557e5d72f5f07ff9120d02bce3061f1704e67826d9fc951aeeea8c325f4aa87"
+      },
+      "recordedAt": "2026-11-26",
+      "provenance": "report",
+      "claim": "historical",
+      "limitation": "Un caso local en Chrome con PostgreSQL y proveedor TEST. El control positivo registró una llamada de embeddings después de confirmar el intento. La evidencia cubre la falla transaccional y su recuperación en este candidato.",
+      "sha256": "8c61417074a78115e58413170c194b46c165032944d4d1ea25f000e75af0cd09"
+    },
+    {
       "id": "EV-crun-api-preflight-20261115",
       "path": ".local/evidence/imp-03-crun-api/preflight.json",
       "selector": "\"status\": \"passed\"",
@@ -2186,32 +2373,39 @@
           }
         ]
       },
-      "coverage": "absent",
-      "checks": [],
+      "coverage": "complete",
+      "checks": [
+        {
+          "path": "tests/integration/zzzzzzzz-progress.test.cjs",
+          "selector": "ALZ-HU-007-E2 · una consulta de actividades inválida conserva la publicación y el avance",
+          "level": "http",
+          "environment": "LAB TEST",
+          "provider": "DOCKER",
+          "verifies": "Parte de un intento correcto, rechaza identificadores de clase y actividad y dos límites de paginación inválidos. Contrasta el progreso y las filas de PostgreSQL tras cada rechazo."
+        },
+        {
+          "path": "scripts/submit-verification.mjs",
+          "selector": "tests/e2e/submit-persistence",
+          "level": "tool",
+          "environment": "LAB TEST",
+          "provider": "TEST",
+          "verifies": "Chrome abre un enlace de actividad inválido con avance previo, recibe un error al consultar y reintentar, y vuelve a ver el avance confirmado al abrir su actividad válida."
+        }
+      ],
       "gaps": [
         {
           "kind": "historical-evidence",
           "priority": "medium",
-          "description": "ALZ-HU-007-E2: las comprobaciones enlazadas conservan resultados históricos del 2026-09-26; no se atribuyen al baseline auditado.",
-          "action": "Revalidar ALZ-HU-007-E2 en el candidato de calidad, con los casos identificados y el esperado: Error controlado, sin valores de avance fabricados ni cambio de datos.",
+          "description": "Los resultados del laboratorio corresponden a las huellas de fuentes de sus respectivas corridas.",
+          "action": "Revalidar la consulta sobre la versión elegida para entrega.",
           "increment": "IMP-07.03"
-        },
-        {
-          "kind": "missing-test",
-          "priority": "medium",
-          "description": "No localicé caso focal de consulta estudiantil de actividades con UUID inválido o limit inválido; el controlador sí valida uuid y activityPaginationSchema (limit 1–100).",
-          "action": "Añadir el caso focal descrito y conservar resultado ligado al candidato.",
-          "increment": "IMP-07.03",
-          "case": {
-            "actor": "Estudiante inscrito",
-            "preconditions": "Clase con publicación e intentos; snapshots de avance antes de consultar.",
-            "action": "GET /activities/no-es-uuid y GET /classes/:classId/activities?limit=0 para una clase propia.",
-            "expected": "4xx seguro sin modificar hechos; la vista informa error recuperable y no fabrica avance.",
-            "level": "http"
-          }
         }
       ],
-      "evidenceRefs": ["EV-bc2fa14af03d"]
+      "evidenceRefs": [
+        "EV-bc2fa14af03d",
+        "EV-activity-query-http-20261129",
+        "EV-activity-query-browser-20261129"
+      ]
     },
     {
       "id": "ALZ-HU-007-E3",
@@ -2974,7 +3168,7 @@
           }
         ]
       },
-      "coverage": "partial",
+      "coverage": "complete",
       "checks": [
         {
           "path": "tests/integration/zzzzz-submissions.test.cjs",
@@ -2983,6 +3177,22 @@
           "environment": "LAB TEST",
           "provider": "DOCKER",
           "verifies": "Fallo de commit produce 503, cero intentos y NO_ATTEMPTS; recupera una vez sin reejecutar."
+        },
+        {
+          "path": "scripts/submit-verification.mjs",
+          "selector": "tests/e2e/submit-persistence",
+          "level": "tool",
+          "environment": "LAB TEST",
+          "provider": "TEST",
+          "verifies": "El perfil aislado comprueba en el navegador la edición y recarga del borrador tras el 503. Recuperar utiliza la misma clave y el código original. Estudiante y docente consultan el único intento guardado."
+        },
+        {
+          "path": "scripts/submit-verification.mjs",
+          "selector": "--admission",
+          "level": "tool",
+          "environment": "LAB TEST",
+          "provider": "TEST",
+          "verifies": "Chrome contrasta el cierre antes y después de la admisión con PostgreSQL y la API. La entrada de 65.537 bytes conserva el borrador exacto tras recargar, recibe CODE_TOO_LARGE al enviarse a la API y deja los contadores de intentos, progreso y ayuda en cero."
         },
         {
           "path": "tests/integration/zzzzz-submissions.test.cjs",
@@ -3037,26 +3247,18 @@
         {
           "kind": "historical-evidence",
           "priority": "medium",
-          "description": "ALZ-HU-010-E2: las comprobaciones enlazadas conservan resultados históricos del 2026-09-26; no se atribuyen al baseline auditado.",
-          "action": "Revalidar ALZ-HU-010-E2 en el candidato de calidad, con los casos identificados y el esperado: No confirma registro; conserva borrador; ante persistencia fallida no invoca IA/RAG ni actualiza progreso como si se hubiera guardado. El cierre entre confirmación de interfaz y admisión se prueba según DEC-002.",
+          "description": "El candidato local del 27/11 cuenta con pruebas de cierre antes y después de la admisión, entrada inválida y falla transaccional. El corte del 03/11 conserva su propia evidencia.",
+          "action": "Repetir los dos comandos del laboratorio al seleccionar el candidato de aceptación de IMP-07.03.",
           "increment": "IMP-07.03"
-        },
-        {
-          "kind": "missing-test",
-          "priority": "high",
-          "description": "El fallo real de commit prueba cero intentos/progreso; la ausencia de proveedor se acredita con unidad de contexto nulo, sin una observación integrada de despachos durante ese fallo SUBMIT.",
-          "action": "En el caso de commit SUBMIT fallido, observar ledger/proveedor TEST para acreditar cero llamadas antes de la confirmación durable y conservar borrador.",
-          "increment": "IMP-07.03",
-          "case": {
-            "actor": "Estudiante propietario",
-            "preconditions": "Actividad PUBLISHED; fuente válida; proveedor TEST con contador; fallo transaccional controlado al persistir intento.",
-            "action": "Confirmar SUBMIT, intentar ayuda sin intento confirmado y observar llamadas/ledger y estado de editor.",
-            "expected": "No confirma intento ni progreso, cero despachos IA/RAG asociados y borrador conservado; recuperación posterior crea evidencia durable antes de habilitar ayuda.",
-            "level": "http"
-          }
         }
       ],
-      "evidenceRefs": ["EV-bc2fa14af03d", "EV-9efd0b2e0ef2"]
+      "evidenceRefs": [
+        "EV-bc2fa14af03d",
+        "EV-9efd0b2e0ef2",
+        "EV-submit-persistence-20261126",
+        "EV-submit-persistence-20261127",
+        "EV-submit-admission-20261127"
+      ]
     },
     {
       "id": "ALZ-HU-010-E3",
@@ -7025,7 +7227,7 @@
           }
         ]
       },
-      "coverage": "partial",
+      "coverage": "complete",
       "checks": [
         {
           "path": "apps/api/src/practice/submission.service.spec.ts",
@@ -7034,6 +7236,14 @@
           "environment": "LOCAL",
           "provider": "TEST",
           "verifies": "Fallo de persistencia de evidencia no anuncia intento confirmado."
+        },
+        {
+          "path": "scripts/submit-verification.mjs",
+          "selector": "tests/e2e/submit-persistence",
+          "level": "tool",
+          "environment": "LAB TEST",
+          "provider": "TEST",
+          "verifies": "El perfil aislado observa el borrador editable, las filas de PostgreSQL y las llamadas al proveedor TEST durante la falla. Una solicitud de ayuda posterior al guardado comprueba que el contador detecta llamadas."
         },
         {
           "path": "apps/api/src/practice/submission.service.spec.ts",
@@ -7064,26 +7274,17 @@
         {
           "kind": "historical-evidence",
           "priority": "medium",
-          "description": "La evidencia enlazada corresponde a un incremento anterior o a un agregado sin resultado individual del control en el candidato baseline.",
-          "action": "Asociar resultados individuales compatibles con el candidato y repetir únicamente los casos afectados o no acreditados.",
+          "description": "La prueba integrada de RNF-CON-01 aprobó en los candidatos locales del 26/11 y del 27/11. El corte del 03/11 conserva su propia evidencia.",
+          "action": "Repetir la prueba integrada al seleccionar otro candidato para la aceptación de IMP-07.03.",
           "increment": "IMP-07.03"
-        },
-        {
-          "kind": "missing-test",
-          "priority": "high",
-          "description": "Falta evidencia integrada baseline de fallo transaccional con observación explícita de cero llamadas de IA y borrador editable.",
-          "action": "Ejercitar fallo de commit y contar despachos de proveedor en la misma vertical.",
-          "increment": "IMP-07.03",
-          "case": {
-            "actor": "STUDENT",
-            "preconditions": "Editor con borrador y falla de persistencia antes de confirmar",
-            "action": "Enviar y solicitar ayuda para operación no confirmada",
-            "expected": "Ningún intento confirmado/llamada IA; código editable y recuperación idempotente",
-            "level": "e2e"
-          }
         }
       ],
-      "evidenceRefs": ["EV-4af4559cbe01", "EV-710440acca83"]
+      "evidenceRefs": [
+        "EV-4af4559cbe01",
+        "EV-710440acca83",
+        "EV-submit-persistence-20261126",
+        "EV-submit-persistence-20261127"
+      ]
     },
     {
       "id": "RNF-CON-02",
@@ -8050,6 +8251,30 @@
       "coverage": "partial",
       "checks": [
         {
+          "path": "scripts/local-workspace.mjs",
+          "selector": "export async function prepareLocalWorkspace",
+          "level": "tool",
+          "environment": "LOCAL",
+          "provider": "DOCKER",
+          "verifies": "En el perfil reproduction se aplican migraciones y se prepara el fixture una vez. El reinicio conserva los volúmenes del ensayo."
+        },
+        {
+          "path": "scripts/local-recovery.mjs",
+          "selector": "await runRestoredDemoCheck",
+          "level": "tool",
+          "environment": "LOCAL",
+          "provider": "DOCKER",
+          "verifies": "La demo arranca en volúmenes restaurados y conserva archivos, acceso por rol y citas."
+        },
+        {
+          "path": "scripts/local-rollback.mjs",
+          "selector": "ROLLBACK_HISTORY_CHANGED",
+          "level": "http",
+          "environment": "LAB TEST",
+          "provider": "DOCKER",
+          "verifies": "local:verify:rollback retira la API defectuosa, recupera la lectura de una entrega confirmada durante el fallo y admite otra tras volver al artefacto compatible. Compara historia, migraciones y build web y comprueba la denegación a otro estudiante."
+        },
+        {
           "path": "scripts/preprod-smoke.mjs",
           "selector": "export async function runSmoke",
           "level": "tool",
@@ -8108,27 +8333,13 @@
         {
           "kind": "missing-test",
           "priority": "high",
-          "description": "No se encontró ensayo integral de restauración de BD, Storage, fuentes/citas y permisos del candidato.",
-          "action": "Preparar y ensayar respaldo/restauración en ambiente separado, verificando coherencia e aislamiento.",
-          "increment": "IMP-07.07",
-          "case": {
-            "actor": "Operador técnico",
-            "preconditions": "Backup ficticio consistente y destino separado verificado",
-            "action": "Restaurar datos, archivos, configuración y referencias; probar acceso y citas",
-            "expected": "Intentos/eventos/fuentes conservados y autorización efectiva; reportar tiempos medidos sin inventar RPO/RTO",
-            "level": "tool"
-          }
-        },
-        {
-          "kind": "missing-test",
-          "priority": "high",
-          "description": "No se acredita reproducción integral del candidato en entorno limpio independiente y despliegue híbrido.",
-          "action": "Reproducir instrucciones/lockfile/seed y smoke completo en destino aprobado.",
-          "increment": "IMP-08.01",
+          "description": "La reproducción automatizada local tiene evidencia propia. Siguen pendientes la reproducción por otro integrante y el smoke del despliegue híbrido.",
+          "action": "Otro integrante sigue la guía local del candidato y registra los pasos, el resultado y cualquier corrección. El smoke híbrido se registra en IMP-08.07 con su destino y autorización.",
+          "increment": "IMP-08.08",
           "case": {
             "actor": "Otro integrante/operador",
             "preconditions": "Checkout limpio y configuración separada",
-            "action": "Arrancar y verificar web→API→Auth/BD→Sandbox/IA",
+            "action": "Instalar desde el lockfile, iniciar el perfil, completar el recorrido de tres roles y releerlo después de reiniciar",
             "expected": "Sin pasos ocultos, secretos expuestos ni cambios destructivos",
             "level": "tool"
           }
@@ -8146,7 +8357,11 @@
         "EV-a4c42bfcdaa6",
         "EV-7680b3550583",
         "EV-5edf30c14910",
-        "EV-efdc9a87ff60"
+        "EV-efdc9a87ff60",
+        "EV-restore-demo-20261126",
+        "EV-reproduction-local-20261130",
+        "EV-rollback-local-20261130",
+        "EV-restauracion-candidato-local-20261130"
       ]
     },
     {
@@ -8170,10 +8385,14 @@
           {
             "path": "scripts/academic-fixture.mjs",
             "selector": "export async function seedAcademic"
+          },
+          {
+            "path": "scripts/demo-seed-check.mjs",
+            "selector": "await seedDemoMaterials(ctx, state)"
           }
         ]
       },
-      "coverage": "partial",
+      "coverage": "complete",
       "checks": [
         {
           "path": "tests/integration/zzzzzz-materials.test.cjs",
@@ -8182,25 +8401,38 @@
           "environment": "LAB TEST",
           "provider": "TEST",
           "verifies": "Seis documentos canónicos con Storage real, dos por clase; embeddings TEST."
+        },
+        {
+          "path": "scripts/demo-seed-check.mjs",
+          "selector": "'DEMO_SEED_REPLAY_DIVERGED'",
+          "level": "tool",
+          "environment": "LAB TEST",
+          "provider": "MIXED",
+          "verifies": "Contrasta los conteos canónicos con valores fijos y compara las relaciones, versiones, fragmentos y originales de Storage después de dos cargas en la misma base desechable."
+        },
+        {
+          "path": "scripts/demo-walkthrough.mjs",
+          "selector": "await checkRetainedTeacherToken(request, database)",
+          "level": "http",
+          "environment": "LAB TEST",
+          "provider": "MIXED",
+          "verifies": "El recorrido de los tres roles usa esa base. El JWT docente ya emitido pierde acceso a A2 al reasignarla, conserva A1 y recupera A2 tras restituirla."
         }
       ],
       "gaps": [
         {
-          "kind": "missing-test",
-          "priority": "high",
-          "description": "Los subconjuntos/fixtures por incremento no acreditan un guion canónico integral recreado con un comando en el candidato.",
-          "action": "Consolidar seed/guion canónico repetible y verificar conteos tras dos ejecuciones.",
-          "increment": "IMP-08.02",
-          "case": {
-            "actor": "Operador de demo",
-            "preconditions": "Destino ficticio limpio y fixtures canónicos",
-            "action": "Crear y repetir demo; ejecutar guion de los tres roles",
-            "expected": "2 organizaciones, 12 perfiles, 3 clases, 10 ejercicios, 6 documentos sin duplicación ni correcciones manuales",
-            "level": "tool"
-          }
+          "kind": "human-decision",
+          "priority": "medium",
+          "description": "Falta el ensayo del guion por otra persona y su revisión para la presentación del instituto.",
+          "action": "Reproducir el candidato, recorrer los tres roles con el guion y registrar observaciones de los participantes.",
+          "increment": "IMP-08.05"
         }
       ],
-      "evidenceRefs": ["EV-5f442a18666a", "EV-d2235635448f"]
+      "evidenceRefs": [
+        "EV-5f442a18666a",
+        "EV-d2235635448f",
+        "EV-demo-canonica-local-20261130"
+      ]
     },
     {
       "id": "RNF-POR-03",
@@ -8232,6 +8464,10 @@
           {
             "path": "apps/api/src/practice/submission.service.ts",
             "selector": "export class SubmissionService"
+          },
+          {
+            "path": "scripts/local-operations.mjs",
+            "selector": "export async function collectLocalOperations("
           }
         ]
       },
@@ -8260,15 +8496,31 @@
           "environment": "REMOTE",
           "provider": "NONE",
           "verifies": "Smoke preparado de web/salud/Auth/organización; no verifica RUN/SUBMIT/IA."
+        },
+        {
+          "path": "tests/preproduction/local-operations.test.mjs",
+          "selector": "unavailable database has null observations while independent local probes retain their actual results",
+          "level": "unit",
+          "environment": "LOCAL",
+          "provider": "TEST",
+          "verifies": "Con la BD indisponible las métricas quedan en null y cada sonda informa su propio resultado."
+        },
+        {
+          "path": "scripts/local-operations-check.mjs",
+          "selector": "OPERATIONS_REPLAY_CHANGED",
+          "level": "http",
+          "environment": "LAB TEST",
+          "provider": "MIXED",
+          "verifies": "local:verify:operations contrasta el intento y sus dos trabajos de ayuda durante degradación y recuperación TEST. La parada real de PostgreSQL mantiene live 200, ready 503 y métricas ausentes. Tras el reinicio, el reenvío idempotente confirma una sola entrega."
         }
       ],
       "gaps": [
         {
           "kind": "missing-test",
           "priority": "high",
-          "description": "Readiness verifica BD; no acredita avance de workers ni disponibilidad/costo regional de proveedores reales.",
-          "action": "Completar inventario operacional y correlación por intento/job/proveedor en ACA.",
-          "increment": "IMP-08.03",
+          "description": "La traza local comprende intento, ejecución, trabajos, recibos y estados de cada dependencia. Siguen sin verificar región, capacidad y latencia en destino, consumo facturado y alertas recibidas por el operador externo.",
+          "action": "Repetir en la promoción autorizada la correlación y recuperación con ACA, Vercel Sandbox y Azure OpenAI, cotejar recibos y facturación y confirmar el destinatario del aviso.",
+          "increment": "IMP-08.07",
           "case": {
             "actor": "Operador",
             "preconditions": "Workers y proveedores reales configurados y datos ficticios",
@@ -8278,7 +8530,11 @@
           }
         }
       ],
-      "evidenceRefs": ["EV-b04d92387f80", "EV-70260d3d3d57"]
+      "evidenceRefs": [
+        "EV-b04d92387f80",
+        "EV-70260d3d3d57",
+        "EV-operacion-local-20261130"
+      ]
     },
     {
       "id": "RNF-REN-01",
@@ -9545,15 +9801,19 @@
       },
       "expected": "Demo canónica ficticia y reproducible. Recrear 2 organizaciones, 2 administradores, 2 profesores, 8 estudiantes, 3 clases, 10 ejercicios y 2 documentos por clase; probar aislamiento entre organizaciones.",
       "implementation": {
-        "status": "not-assessed",
+        "status": "implemented",
         "refs": [
           {
             "path": "scripts/academic-fixture.mjs",
             "selector": "export async function seedAcademic"
+          },
+          {
+            "path": "scripts/demo-seed-check.mjs",
+            "selector": "await seedDemoMaterials(ctx, state)"
           }
         ]
       },
-      "coverage": "partial",
+      "coverage": "complete",
       "checks": [
         {
           "path": "tests/integration/zzzzzz-materials.test.cjs",
@@ -9562,25 +9822,38 @@
           "environment": "LAB TEST",
           "provider": "TEST",
           "verifies": "Seis documentos canónicos con Storage real, dos por clase; embeddings TEST."
+        },
+        {
+          "path": "scripts/demo-seed-check.mjs",
+          "selector": "'DEMO_SEED_REPLAY_DIVERGED'",
+          "level": "tool",
+          "environment": "LAB TEST",
+          "provider": "MIXED",
+          "verifies": "Contrasta los conteos canónicos con valores fijos y compara las relaciones, versiones, fragmentos y originales de Storage después de dos cargas en la misma base desechable."
+        },
+        {
+          "path": "scripts/demo-walkthrough.mjs",
+          "selector": "await checkRetainedTeacherToken(request, database)",
+          "level": "http",
+          "environment": "LAB TEST",
+          "provider": "MIXED",
+          "verifies": "El recorrido de los tres roles usa esa base. El JWT docente ya emitido pierde acceso a A2 al reasignarla, conserva A1 y recupera A2 tras restituirla."
         }
       ],
       "gaps": [
         {
-          "kind": "missing-test",
-          "priority": "high",
-          "description": "Falta reproducción integral independiente del guion canónico en el candidato.",
-          "action": "Crear/repetir demo con conteos exactos y caso negativo entre organizaciones.",
-          "increment": "IMP-08.02",
-          "case": {
-            "actor": "Operador de demo",
-            "preconditions": "Entorno ficticio separado",
-            "action": "Seed dos veces y prueba cruzada A/B",
-            "expected": "Conteos 2/2/2/8/3/10/6 y denegación de datos ajenos",
-            "level": "tool"
-          }
+          "kind": "human-decision",
+          "priority": "medium",
+          "description": "Falta el ensayo del guion por otra persona y su revisión para la presentación del instituto.",
+          "action": "Reproducir el candidato, recorrer los tres roles con el guion y registrar observaciones de los participantes.",
+          "increment": "IMP-08.05"
         }
       ],
-      "evidenceRefs": ["EV-5f442a18666a", "EV-d2235635448f"]
+      "evidenceRefs": [
+        "EV-5f442a18666a",
+        "EV-d2235635448f",
+        "EV-demo-canonica-local-20261130"
+      ]
     },
     {
       "id": "ORG-006",
@@ -10622,33 +10895,46 @@
       },
       "expected": "Restaurar el ambiente de prueba recupera datos y permisos coherentes; pruebas de aislamiento siguen pasando y las fuentes mantienen referencias válidas. RNF-POR-01; control propuesto de recuperación",
       "implementation": {
-        "status": "not-assessed",
+        "status": "implemented",
         "refs": [
           {
-            "path": "infra/preproduction/main.bicep",
-            "selector": "resource api 'Microsoft.App/containerApps"
+            "path": "scripts/local-recovery.mjs",
+            "selector": "export async function verifyRestoration"
           }
         ]
       },
-      "coverage": "absent",
-      "checks": [],
-      "gaps": [
+      "coverage": "complete",
+      "checks": [
         {
-          "kind": "missing-test",
-          "priority": "high",
-          "description": "No se encontró ensayo integral de restauración de BD, Storage, fuentes/citas y permisos del candidato.",
-          "action": "Preparar y ensayar respaldo/restauración en ambiente separado, verificando coherencia e aislamiento.",
-          "increment": "IMP-07.07",
-          "case": {
-            "actor": "Operador técnico",
-            "preconditions": "Backup ficticio consistente y destino separado verificado",
-            "action": "Restaurar datos, archivos, configuración y referencias; probar acceso y citas",
-            "expected": "Intentos/eventos/fuentes conservados y autorización efectiva; reportar tiempos medidos sin inventar RPO/RTO",
-            "level": "tool"
-          }
+          "path": "scripts/local-recovery.mjs",
+          "selector": "await runRestoredDemoCheck",
+          "level": "tool",
+          "environment": "LOCAL",
+          "provider": "DOCKER",
+          "verifies": "Compara tablas y archivos con el respaldo, relee intentos y fuentes, comprueba cinco denegaciones y verifica los tres roles en Chrome."
+        },
+        {
+          "path": "scripts/local-recovery.mjs",
+          "selector": "RECOVERY_RESTORED_CATALOG_MISMATCH",
+          "level": "tool",
+          "environment": "LOCAL",
+          "provider": "DOCKER",
+          "verifies": "Con --exact-candidate se cotejan la copia física, el catálogo de políticas y privilegios y las migraciones de la versión. --check-revocation prueba en el clon acceso 200, rechazo 403 y recuperación 200 con el mismo JWT."
         }
       ],
-      "evidenceRefs": []
+      "gaps": [
+        {
+          "kind": "historical-evidence",
+          "priority": "medium",
+          "description": "Los ensayos del 26/11 y 30/11 acreditan los respaldos identificados en el Lenovo. Queda pendiente comprobar la recuperación de los datos, sus referencias y los permisos en el destino híbrido.",
+          "action": "Cuando exista un destino autorizado, ensayar allí la restauración con sus mecanismos de BD, Auth y Storage, verificar citas y aislamiento y registrar el punto y los tiempos observados.",
+          "increment": "IMP-08.07"
+        }
+      ],
+      "evidenceRefs": [
+        "EV-restore-demo-20261126",
+        "EV-restauracion-candidato-local-20261130"
+      ]
     },
     {
       "id": "SEC-13",
@@ -11384,6 +11670,14 @@
           "verifies": "Admisión antes de cierre conserva resultado; cierre impide nueva admisión."
         },
         {
+          "path": "scripts/submit-verification.mjs",
+          "selector": "--admission",
+          "level": "tool",
+          "environment": "LAB TEST",
+          "provider": "TEST",
+          "verifies": "El cierre previo bloquea una nueva admisión. Un envío admitido antes del cierre puede persistir después. Repetir su clave devuelve el mismo intento y el estudiante y el profesor consultan su resultado."
+        },
+        {
           "path": "tests/integration/zzzzz-submissions.test.cjs",
           "selector": "Idempotencia y dos envíos intencionales concurrentes conservan identidades separadas",
           "level": "http",
@@ -11419,8 +11713,8 @@
         {
           "kind": "missing-test",
           "priority": "high",
-          "description": "Falta candidato común que reúna cierre previo, edición de versión publicada, transporte repetido y solución legítima concurrente.",
-          "action": "Ejecutar vertical con barreras deterministas e inspección de versiones/intentos/progreso.",
+          "description": "El candidato del 27/11 cubre el cierre previo y posterior a la admisión y la repetición de transporte. Aún falta reunir la edición del ejercicio fuente y un segundo envío legítimo concurrente en la misma vertical.",
+          "action": "Editar el ejercicio fuente de una versión publicada y enviar otra solución legítima concurrente. Contrastar versiones, identidades, historial y progreso con el envío repetido.",
           "increment": "IMP-07.03",
           "case": {
             "actor": "TEACHER/ADMIN y STUDENT",
@@ -11431,7 +11725,11 @@
           }
         }
       ],
-      "evidenceRefs": ["EV-4af4559cbe01", "EV-b04d92387f80"]
+      "evidenceRefs": [
+        "EV-4af4559cbe01",
+        "EV-b04d92387f80",
+        "EV-submit-admission-20261127"
+      ]
     }
   ]
 }

@@ -55,6 +55,18 @@ function response(content, changes = {}) {
     },
   );
 }
+function allowedCitation(ref) {
+  const base = azureWireSchema.properties.source_refs.items;
+  return {
+    ...base,
+    properties: {
+      source_id: { type: 'string', enum: [ref.source_id] },
+      source_version_id: { type: 'string', enum: [ref.source_version_id] },
+      chunk_id: { type: 'string', enum: [ref.chunk_id] },
+      locator: { type: 'string', enum: [ref.locator] },
+    },
+  };
+}
 const signal = () => AbortSignal.timeout(5000);
 describe('Azure help generation and independent review over controlled HTTP', () => {
   test('rejection reasons accept only fixed internal labels on INVALID_OUTPUT', () => {
@@ -312,16 +324,74 @@ describe('Azure help generation and independent review over controlled HTTP', ()
       ...azureWireSchema,
       properties: {
         ...azureWireSchema.properties,
+        diagnosis_code: {
+          type: 'string',
+          enum: [prepared.context.diagnosisCode],
+        },
         hint: { type: 'string', enum: [''] },
+        source_refs: {
+          type: 'array',
+          items: allowedCitation(prepared.chunks[0]),
+        },
       },
+    });
+    expect(
+      requests[1].response_format.json_schema.schema.properties.source_refs,
+    ).toEqual({
+      type: 'array',
+      items: allowedCitation(candidate.source_refs[0]),
     });
     expect(JSON.parse(requests[1].messages[1].content)).toEqual({
       context: prepared,
       candidate,
     });
+    expect(
+      requests[1].response_format.json_schema.schema.properties,
+    ).not.toHaveProperty('diagnosis_code');
     expect(requests[1].messages[0].content).toContain('help-review-es-1');
     expect(adapter.usage).toBeUndefined();
     expect(adapter.lastUsage).toBeUndefined();
+  });
+  test('several retrieved chunks remain separate complete citation tuples and review is limited to those cited', async () => {
+    const other = {
+      ...prepared.chunks[0],
+      source_id: '99999999-9999-4999-8999-999999999991',
+      source_version_id: '99999999-9999-4999-8999-999999999992',
+      chunk_id: '99999999-9999-4999-8999-999999999993',
+      locator: 'Segunda sección',
+    };
+    const input = buildHelpInput(
+      { ...prepared, chunks: [...prepared.chunks, other] },
+      config.tokenizer,
+    );
+    const transport = jest
+      .fn()
+      .mockResolvedValueOnce(response(candidate))
+      .mockResolvedValueOnce(
+        response({
+          verdict: 'ACCEPT',
+          reason: 'SUPPORTED',
+          source_refs: candidate.source_refs,
+        }),
+      );
+    const adapter = new AzureHelpAdapter(config, transport);
+    await adapter.generate(input, signal());
+    await adapter.verify(input, candidate, signal());
+    const schemas = transport.mock.calls.map(
+      ([, request]) =>
+        JSON.parse(request.body).response_format.json_schema.schema.properties
+          .source_refs,
+    );
+    expect(schemas[0]).toEqual({
+      type: 'array',
+      items: {
+        anyOf: [allowedCitation(prepared.chunks[0]), allowedCitation(other)],
+      },
+    });
+    expect(schemas[1]).toEqual({
+      type: 'array',
+      items: allowedCitation(candidate.source_refs[0]),
+    });
   });
   test.each([1, 2, 3])(
     'preserves the HINT level %i schema and hint instead of applying the FEEDBACK restriction',
@@ -346,9 +416,20 @@ describe('Azure help generation and independent review over controlled HTTP', ()
       );
       expect(actual.candidate).toEqual(result);
       const request = JSON.parse(transport.mock.calls[0][1].body);
-      expect(request.response_format.json_schema.schema).toEqual(
-        azureWireSchema,
-      );
+      expect(request.response_format.json_schema.schema).toEqual({
+        ...azureWireSchema,
+        properties: {
+          ...azureWireSchema.properties,
+          diagnosis_code: {
+            type: 'string',
+            enum: [input.context.diagnosisCode],
+          },
+          source_refs: {
+            type: 'array',
+            items: allowedCitation(input.chunks[0]),
+          },
+        },
+      });
       expect(
         request.response_format.json_schema.schema.properties.hint,
       ).toEqual({ type: 'string' });

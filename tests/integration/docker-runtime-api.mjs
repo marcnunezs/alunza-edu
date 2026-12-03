@@ -51,7 +51,7 @@ export function assertLocalApiUrl(baseUrl) {
 
 /** Log in to existing fictitious accounts; does not seed or change any quota. */
 export async function loginCanonicalActors(state) {
-  testState.assertLaboratoryTestState(state);
+  testState.assertLinuxVmFixtureState(state);
   const identity = JSON.parse(
     await readFile(
       new URL('../../fixtures/foundation/identity.json', import.meta.url),

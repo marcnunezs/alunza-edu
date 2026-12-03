@@ -99,6 +99,12 @@ beforeAll(async () => {
   if (process.env.ALUNZA_TEST_API_URL !== 'http://127.0.0.1:4300')
     throw new Error('Governance phase requires isolated LAB TEST.');
   const state = JSON.parse(readFileSync(process.env.ALUNZA_TEST_STATE, 'utf8'));
+  const {
+    assertIntegrationTestState,
+  } = require('../laboratory-test-state.cjs');
+  assertIntegrationTestState(state);
+  const { seedAcademic } = await import('../../scripts/academic-fixture.mjs');
+  await seedAcademic(state);
   const fixture = await import('../e2e/governance-phase-fixture.mjs');
   const audit = await import('../e2e/audit-fixture.mjs');
   academic = await import('../../fixtures/demo/academic.mjs');
@@ -347,6 +353,19 @@ test('IMP06-PHASE-04: roles, clase, organización y revocación conservan límit
   const foreignClass = academic.classes.find(
     (row) => row.organizationId === foreignOrganizationId,
   );
+  // E2E-04: exercise normal reads as each role against the same foreign class.
+  const at = encodeURIComponent(scope.asOf);
+  for (const actor of ['admin', 'teacher', 'student']) {
+    for (const route of [
+      `/classes/${foreignClass.id}/sources`,
+      `/classes/${foreignClass.id}/dashboard?asOf=${at}`,
+      `/classes/${foreignClass.id}/signals?asOf=${at}`,
+      `/classes/${foreignClass.id}/students/${foreignClass.studentIds[0]}/progress?asOf=${at}`,
+      `/organizations/${foreignOrganizationId}/audit-events`,
+    ]) {
+      denied(await request(route, { actor }));
+    }
+  }
   expect(
     (
       await harness.database.query(

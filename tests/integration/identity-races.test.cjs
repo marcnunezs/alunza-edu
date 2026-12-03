@@ -1,4 +1,4 @@
-const { assertLaboratoryTestState } = require('../laboratory-test-state.cjs');
+const { assertIntegrationTestState } = require('../laboratory-test-state.cjs');
 /* eslint @typescript-eslint/no-require-imports: "off" */
 const { randomUUID } = require('node:crypto');
 const { URLSearchParams } = require('node:url');
@@ -164,11 +164,10 @@ async function acceptanceCounts(orgId, invitationId, userId) {
 
 beforeAll(async () => {
   state = JSON.parse(readFileSync(process.env.ALUNZA_TEST_STATE, 'utf8'));
-  assertLaboratoryTestState(state);
+  assertIntegrationTestState(state);
   base = process.env.ALUNZA_TEST_API_URL;
   const migration = new URL(state.migrationUrl);
   if (
-    state.projectId !== 'alunza-edu-laboratorio-test' ||
     state.authUrl !== 'http://127.0.0.1:18421' ||
     base !== 'http://127.0.0.1:4300' ||
     migration.hostname !== '127.0.0.1' ||

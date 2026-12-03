@@ -37,6 +37,8 @@
 **/node_modules/**
 **/.next/**
 **/.next-e2e/**
+**/.next-local-demo/**
+**/.next-local-verification/**
 **/dist/**
 **/coverage/**
 **/*.pem

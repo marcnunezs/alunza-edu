@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { APP_CONFIG } from '../config';
+import { APP_CONFIG, canRecoverExecutions } from '../config';
 import type { AppConfig } from '../config';
 import { ExecutionPort, failedRun } from './execution.port';
 import { PracticeRepository } from './practice.repository';
@@ -38,14 +38,7 @@ export class PracticeReconciler implements OnModuleInit, OnModuleDestroy {
       'RUN',
     );
     return measureSubmitBackgroundPhase(observer, 'total', async () => {
-      const local =
-        this.config.environment !== 'production' &&
-        this.config.environment !== 'preproduction';
-      const recoverable =
-        local ||
-        (this.config.environment === 'preproduction' &&
-          this.config.practiceRunnerProvider === 'vercel' &&
-          !!this.config.sandboxConfiguration);
+      const recoverable = canRecoverExecutions(this.config);
       // A create response can be lost before Docker exposes the new container.
       // Sweep owned expired capsules even if its reservation already completed,
       // admissions are disabled, or database retention is temporarily unavailable.

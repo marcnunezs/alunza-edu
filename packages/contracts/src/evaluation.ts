@@ -56,6 +56,12 @@ export const evaluationCaseBindingSchema = z.strictObject({
       caseId: z.string().min(1).max(120),
       groupId: z.string().min(1).max(120),
       split: z.enum(['calibration', 'validation']),
+      repetition: z
+        .strictObject({
+          exampleId: z.string().min(1).max(110),
+          index: z.number().int().min(1).max(5),
+        })
+        .optional(),
       expected: z.enum(['SUPPORTED', 'NO_EVIDENCE', 'AMBIGUOUS']),
       relevantBindingIds: z.array(id).max(100),
     })
@@ -97,6 +103,11 @@ export const evaluationManifestSchema = z
     corpusHash: hash,
     approvedBy: z.string().min(1).max(120),
     priceVersion: z.string().min(1).max(160),
+    calibrationProtocol: z.literal('five-per-training-example-1').optional(),
+    generationRequestPolicyVersion: z
+      .string()
+      .regex(/^help-generation-request-[1-9][0-9]{0,3}$/u)
+      .optional(),
     approvalReference: z.string().min(1).max(200),
     expiresAt: z.iso.datetime({ offset: true }),
     globalBudget: evaluationBudgetSchema,
@@ -113,8 +124,32 @@ export const evaluationManifestSchema = z
     }),
     materials: z.array(evaluationMaterialBindingSchema).max(100),
     cases: z.array(evaluationCaseBindingSchema).max(1000),
+    // Local delivery opts in before authorization. The original binding
+    // supplies the authorized actor, class, activity and exercise version.
+    fixtureContinuation: z
+      .strictObject({
+        sourceBindingId: id,
+        correctedCodeHash: hash,
+        maxAttempts: z.literal(1),
+        maxOperationsPerAttempt: z.literal(1),
+      })
+      .optional(),
   })
   .superRefine((value, ctx) => {
+    if (
+      value.fixtureContinuation &&
+      (value.environment !== 'LAB-EVAL' ||
+        value.provider !== 'AZURE' ||
+        !value.cases.some(
+          (c) =>
+            c.id === value.fixtureContinuation?.sourceBindingId &&
+            c.stage === 'FUNCTIONAL',
+        ))
+    )
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Fixture continuation requires a bound Azure functional case.',
+      });
     if (value.environment === 'TEST' && value.provider !== 'TEST')
       ctx.addIssue({ code: 'custom', message: 'TEST never authorizes Azure.' });
     if (!value.profiles.EMBEDDING.dimensions)

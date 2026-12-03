@@ -35,7 +35,7 @@ Las rutas de código son propuestas hasta que existan; comprueba el árbol real 
 
 ## Invariantes del proyecto
 
-- Conserva AD-ARQ-001: Next.js App Router en Vercel; NestJS en Azure Container Apps; Supabase Auth/PostgreSQL/Storage/RLS/pgvector; Vercel Sandbox productivo y Docker local. NestJS contiene la única API de dominio.
+- Para la entrega local acordada el 02/12/2026 usa Next.js App Router, NestJS, Supabase Auth/PostgreSQL/Storage/RLS/pgvector y Docker en el Lenovo. NestJS contiene la única API de dominio. La [decisión de alcance](specs/00-fuentes-y-decisiones.md) sitúa los destinos remotos de AD-ARQ-001 en el diseño histórico.
 - Conserva AD-IA-001: Azure OpenAI como proveedor inicial, detrás de interfaces configurables. No sustituyas proveedores o herramientas de la línea base por preferencia personal.
 - Las pruebas deterministas establecen el resultado. IA/RAG no calcula progreso, señales, notas ni intervenciones y no modifica el diagnóstico persistido.
 - Valida JWT y permisos vigentes por rol, estado, organización y clase. Solo ACTIVE opera. No confíes en `user_metadata` ni en IDs suministrados por el cliente como autorización.

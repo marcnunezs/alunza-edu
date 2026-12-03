@@ -1,6 +1,8 @@
-let inspectDoctor;
+let inspectDoctor, verifyCapsuleInputs, capsuleInputDigest;
 beforeAll(async () => {
   ({ inspectDoctor } = await import('../../scripts/runner-doctor.mjs'));
+  ({ verifyCapsuleInputs, capsuleInputDigest } =
+    await import('../../scripts/runner-image-inputs.mjs'));
 });
 const daemon = () => ({
   code: 0,
@@ -51,8 +53,36 @@ const check = (value) =>
   inspectDoctor({
     docker: async () => daemon(),
     identify: async () => 'sha256:' + 'a'.repeat(64),
+    verifyInputs: async () => 'b'.repeat(64),
     capsule: async () => value,
   });
+test('doctor rejects a prepared image built from different source bytes before dispatch', async () => {
+  const capsule = jest.fn();
+  const result = await inspectDoctor({
+    docker: async () => daemon(),
+    identify: async () => 'sha256:' + 'a'.repeat(64),
+    verifyInputs: async () => {
+      throw new Error('CAPSULE_BUILD_INPUTS_MISMATCH');
+    },
+    capsule,
+  });
+  expect(result).toMatchObject({
+    status: 'PENDING',
+    reason: 'CAPSULE_BUILD_INPUTS_MISMATCH',
+  });
+  expect(capsule).not.toHaveBeenCalled();
+});
+test('only the digest of installed build inputs matches the Docker image label', async () => {
+  const image = 'sha256:' + 'a'.repeat(64);
+  const digest = await capsuleInputDigest();
+  const docker = jest.fn(async () => ({ code: 0, stdout: digest + '\n' }));
+  await expect(verifyCapsuleInputs(image, docker)).resolves.toBe(digest);
+  expect(docker.mock.calls[0][0].at(-1)).toBe(image);
+  docker.mockResolvedValue({ code: 0, stdout: '<no value>' });
+  await expect(verifyCapsuleInputs(image, docker)).rejects.toThrow(
+    'CAPSULE_BUILD_INPUTS_MISMATCH',
+  );
+});
 test('declared daemon capabilities alone never establish an effective doctor pass', async () => {
   expect(await check({ packet: null, cleanupVerified: true })).toMatchObject({
     status: 'FAIL',

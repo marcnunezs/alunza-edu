@@ -8,6 +8,8 @@ node_modules/
 dist/
 .next/
 .next-e2e/
+.next-local-demo/
+.next-local-verification/
 coverage/
 package-lock.json
 **/next-env.d.ts

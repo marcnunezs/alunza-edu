@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
-  auditEventSchema,
   auditExportMetadataSchema,
   AUDIT_EXPORT_MAX_ROWS,
 } from '@alunza/contracts';
@@ -28,7 +27,8 @@ const claimSchema = z.discriminatedUnion('kind', [
 ]);
 const captureSchema = z.strictObject({
   snapshotAt: z.iso.datetime({ precision: 6 }),
-  items: z.array(auditEventSchema).max(AUDIT_EXPORT_MAX_ROWS + 1),
+  // The encoder validates each projected event before any bytes are persisted.
+  items: z.array(z.unknown()).max(AUDIT_EXPORT_MAX_ROWS + 1),
 });
 const ticketSchema = z.strictObject({
   ticketId: z.uuid(),

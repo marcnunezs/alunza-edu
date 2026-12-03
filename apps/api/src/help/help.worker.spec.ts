@@ -212,6 +212,97 @@ test('completed checkpoints and exact prepared context resume without paid calls
   expect(f.providers.verification.verify).not.toHaveBeenCalled();
   expect(f.repository.finish).toHaveBeenCalledTimes(1);
 });
+test.each([1, 4])(
+  'bounds work to %i jobs, preserves checkpoints and drains every claim on shutdown',
+  async (concurrency) => {
+    jest.useFakeTimers();
+    try {
+      const f = fixture();
+      const jobs = Array.from({ length: concurrency * 2 + 1 }, () => ({
+        ...f.job,
+        id: randomUUID(),
+        token: randomUUID(),
+        attemptId: randomUUID(),
+      }));
+      const queue = [...jobs];
+      const replay = jobs[concurrency];
+      if (!replay) throw new Error('Missing saved checkpoint fixture');
+      function gate() {
+        let release!: () => void;
+        const wait = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return { release, wait };
+      }
+      const first = gate();
+      const second = gate();
+      f.repository.claim.mockImplementation(async () => queue.shift() ?? null);
+      f.repository.context.mockImplementation(async (job: HelpJob) => {
+        const index = jobs.findIndex((item) => item.id === job.id);
+        await (index < concurrency ? first : second).wait;
+        return { context: { ...f.context, attemptId: job.attemptId } };
+      });
+      f.repository.getInput.mockImplementation(async (job: HelpJob) =>
+        job.id === replay.id
+          ? buildHelpInput({
+              context: { ...f.context, attemptId: job.attemptId },
+              kind: job.kind,
+              hintLevel: job.hintLevel,
+              chunks: f.chunks,
+            })
+          : null,
+      );
+      f.repository.beginCall.mockImplementation(
+        async (job: HelpJob, phase: HelpPhase) =>
+          job.id === replay.id
+            ? {
+                state: 'COMPLETED',
+                result:
+                  phase === 'GENERATION'
+                    ? { candidate: f.candidate }
+                    : { verification: f.verification },
+              }
+            : { state: 'DISPATCH' },
+      );
+      const worker = new HelpWorker(
+        f.repository as unknown as HelpRepository,
+        f.factory,
+        {
+          helpWorkerEnabled: true,
+          helpWorkerConcurrency: concurrency,
+        } as AppConfig,
+      );
+      worker.onModuleInit();
+      await jest.advanceTimersByTimeAsync(520);
+      expect(f.repository.claim).toHaveBeenCalledTimes(concurrency);
+      first.release();
+      await jest.advanceTimersByTimeAsync(30);
+      expect(f.repository.claim).toHaveBeenCalledTimes(concurrency * 2);
+      let stopped = false;
+      const shutdown = worker.onModuleDestroy().then(() => {
+        stopped = true;
+      });
+      await Promise.resolve();
+      expect(stopped).toBe(false);
+      second.release();
+      await shutdown;
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(queue).toHaveLength(1);
+      expect(
+        new Set(f.repository.finish.mock.calls.map(([job]) => job.id)).size,
+      ).toBe(concurrency * 2);
+      for (const operation of [
+        f.providers.embeddings.embed,
+        f.providers.generation.generate,
+        f.providers.verification.verify,
+      ])
+        expect(operation).toHaveBeenCalledTimes(concurrency * 2 - 1);
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  },
+);
 test('configuration changes cannot reuse a prior checkpoint', async () => {
   const f = fixture();
   f.repository.configurationMatches.mockResolvedValue(false);

@@ -14,6 +14,8 @@ import {
 import { rubric } from '../fixtures/ai/help-adversarial-manifest.mjs';
 import { summarizeEvaluationTelemetry } from './evaluation-telemetry.mjs';
 import { inspectBrowserEvidence } from './evaluation-browser-evidence.mjs';
+import { localAiTarget } from './local-target.mjs';
+import { materials as demoMaterials } from '../fixtures/demo/materials.mjs';
 
 export async function waitForCalibration({ client, journal }) {
   return client.poll(async () => {
@@ -92,6 +94,68 @@ export async function verifyReviewCases({ prepared, journal, client }) {
   }, 120_000);
 }
 
+export async function measureLatencyAttempt({
+  client,
+  entry,
+  profile,
+  delivery,
+  stopped,
+}) {
+  let nextHint = 1;
+  for (const slot of [0, 1, 2, 3]) {
+    if (stopped()) return;
+    const level = slot === 0 ? null : nextHint;
+    const sample = await client.help(
+      entry.binding,
+      level ? 'HINT' : 'FEEDBACK',
+      level,
+      {
+        profile,
+        captureReview: true,
+        ...(level && level < slot ? { retrySlot: slot } : {}),
+      },
+    );
+    if (sample.status === 'SUPPORTED') {
+      if (level) nextHint++;
+      continue;
+    }
+    if (
+      !delivery ||
+      !['NO_EVIDENCE', 'PROVIDER_UNAVAILABLE'].includes(sample.status) ||
+      sample.verificationComplete !== true ||
+      sample.diagnosis !== entry.expectedDiagnosis ||
+      sample.browserEvidence?.observation?.observation !== 'COMPLETE'
+    )
+      throw new EvaluationError('LATENCY_HELP_FALLBACK');
+
+    // A visible degraded hint leaves the same level available. A later slot
+    // gets a new operation key, still within this binding's four admissions.
+    // Other lanes may have active DISPATCHED receipts. Only UNKNOWN is final.
+    const status = await client.operations();
+    const stage = status.stages?.find((item) => item.stage === 'EVALUATION');
+    if (
+      !['RUNNING', 'COMPLETED'].includes(status.state) ||
+      status.expired !== false ||
+      !['RUNNING', 'COMPLETED'].includes(stage?.state) ||
+      !Number.isSafeInteger(status.totals?.unknownCalls) ||
+      (status.totals.unknownCalls > 0 &&
+        (await client.receipts()).some((r) => r.state === 'UNKNOWN'))
+    )
+      throw new EvaluationError('RUN_STOPPED_OR_UNCERTAIN');
+    if (
+      status.state === 'RUNNING' &&
+      [stage, { budget: status.globalBudget, totals: status.totals }].some(
+        ({ budget, totals }) =>
+          totals.calls >= budget.maxCalls ||
+          totals.inputTokens >= budget.maxInputTokens ||
+          totals.outputTokens >= budget.maxOutputTokens ||
+          BigInt(totals.costMicroUsd) >= BigInt(budget.maxCostMicroUsd),
+      )
+    )
+      throw new EvaluationError('LATENCY_BUDGET_EXHAUSTED');
+  }
+}
+
 export async function runEvaluation({
   plan,
   prepared,
@@ -167,20 +231,55 @@ export async function runEvaluation({
             sha256: item.binding.sha256,
           });
           if (!op.result) {
-            if (sha256(item.text) !== item.binding.sha256)
+            const file =
+              item.demoMaterialKey === undefined
+                ? null
+                : demoMaterials.find(
+                    (entry) => entry.key === item.demoMaterialKey,
+                  );
+            if (
+              item.demoMaterialKey !== undefined &&
+              (!file ||
+                file.classId !== item.binding.classId ||
+                file.fileName !== item.fileName ||
+                file.format !== item.binding.format ||
+                file.activityId !== item.binding.activityId)
+            )
+              throw new EvaluationError('APPROVED_FILE_CHANGED');
+            const content = file ? await readFile(file.filePath) : item.text;
+            if (sha256(content) !== item.binding.sha256)
               throw new EvaluationError('APPROVED_FILE_CHANGED');
             const form = new globalThis.FormData();
             form.set(
               'file',
-              new globalThis.Blob([item.text], { type: 'text/plain' }),
+              new globalThis.Blob([content], {
+                type: {
+                  TXT: 'text/plain',
+                  MARKDOWN: 'text/markdown',
+                  PDF: 'application/pdf',
+                }[item.binding.format],
+              }),
               item.fileName,
             );
-            form.set('title', `Evaluación ${item.name}`);
-            form.set('activityId', item.binding.activityId);
+            if (!item.replaceSource) {
+              form.set('title', file?.title ?? `Evaluación ${item.name}`);
+              if (item.binding.activityId)
+                form.set('activityId', item.binding.activityId);
+            } else if (!file || item.binding.operation !== 'REPLACE') {
+              throw new EvaluationError('APPROVED_FILE_CHANGED');
+            }
             const accepted = await client.product(
               item.binding.actorId,
-              `/classes/${item.binding.classId}/sources`,
-              { method: 'POST', form, key: op.key, expected: [202] },
+              item.replaceSource
+                ? `/sources/${item.replaceSource.id}/versions`
+                : `/classes/${item.binding.classId}/sources`,
+              {
+                method: 'POST',
+                form,
+                key: op.key,
+                expected: [202],
+                revision: item.replaceSource?.revision,
+              },
             );
             op.result = {
               sourceId: accepted.source.id,
@@ -292,7 +391,7 @@ export async function runEvaluation({
         }
         await beforeCase?.(null);
         await verifyReviewCases({ prepared, journal, client });
-        for (const profile of ['serial', 'concurrent']) {
+        for (const profile of configuredLatencyProfiles(plan)) {
           const entries = prepared.cases.filter(
             (entry) => entry.profile === profile,
           );
@@ -318,21 +417,16 @@ export async function runEvaluation({
             lanes.map(async (lane) => {
               try {
                 for (const entry of lane)
-                  for (const hintLevel of [null, 1, 2, 3]) {
-                    if (stopped) return;
-                    const sample = await client.help(
-                      entry.binding,
-                      hintLevel ? 'HINT' : 'FEEDBACK',
-                      hintLevel,
-                      { profile, captureReview: true },
-                    );
-                    // Preserve the failed sample. Do not fabricate access to the next
-                    // level when a fallback kept the server's reservation unchanged.
-                    if (sample.status !== 'SUPPORTED') {
-                      stopped = true;
-                      throw new EvaluationError('LATENCY_HELP_FALLBACK');
-                    }
-                  }
+                  await measureLatencyAttempt({
+                    client,
+                    entry,
+                    profile,
+                    delivery:
+                      browserDriver &&
+                      plan.provider === 'AZURE' &&
+                      plan.destination.projectId === localAiTarget.projectId,
+                    stopped: () => stopped,
+                  });
               } catch (error) {
                 stopped = true;
                 throw error;
@@ -402,6 +496,12 @@ const percentile = (values, value) =>
   values.length
     ? [...values].sort((a, b) => a - b)[Math.ceil(values.length * value) - 1]
     : null;
+function configuredLatencyProfiles(plan) {
+  return ['serial', 'concurrent'].filter(
+    (profile) => plan.latency?.[`${profile}Attempts`] !== 0,
+  );
+}
+
 export async function evaluationReport({
   plan,
   prepared,
@@ -440,7 +540,7 @@ export async function evaluationReport({
     .filter((item) => item.profile === 'concurrent')
     .every((item) => !serialBindings.has(item.browserBinding?.bindingId));
   const profiles = await Promise.all(
-    ['serial', 'concurrent'].map(async (name) => {
+    configuredLatencyProfiles(plan).map(async (name) => {
       const samples = value.samples.filter((item) => item.profile === name);
       const durations = samples
         .map((item) => item.admissionToPersistedMs)
@@ -483,11 +583,10 @@ export async function evaluationReport({
       const groups = new Map();
       for (const sample of samples) {
         const id = sample.browserBinding?.bindingId;
-        if (!groups.has(id)) groups.set(id, new Set());
-        groups.get(id).add(`${sample.kind}:${sample.hintLevel ?? 0}`);
+        if (!groups.has(id)) groups.set(id, []);
+        groups.get(id).push(sample);
       }
-      const completeBrowserProfile =
-        completeSupportedProfile &&
+      const completeObservations =
         uniqueAcrossProfiles &&
         separateBindings &&
         browserDurations.length === 100 &&
@@ -495,13 +594,36 @@ export async function evaluationReport({
         distinct((item) => item.feedbackId) &&
         distinct((item) => item.browserBinding?.operationKeyHash) &&
         groups.size === 25 &&
-        [...groups.values()].every(
-          (levels) =>
-            levels.size === 4 &&
-            ['FEEDBACK:0', 'HINT:1', 'HINT:2', 'HINT:3'].every((level) =>
-              levels.has(level),
-            ),
-        );
+        [...groups.values()].every((records) => {
+          if (records.every((record) => record.status === 'SUPPORTED')) {
+            const levels = new Set(
+              records.map(
+                (record) => `${record.kind}:${record.hintLevel ?? 0}`,
+              ),
+            );
+            return (
+              records.length === 4 &&
+              ['FEEDBACK:0', 'HINT:1', 'HINT:2', 'HINT:3'].every((level) =>
+                levels.has(level),
+              )
+            );
+          }
+          if (
+            records.length !== 4 ||
+            records[0].kind !== 'FEEDBACK' ||
+            records[0].hintLevel !== null
+          )
+            return false;
+          let nextHint = 1;
+          for (const record of records.slice(1)) {
+            if (record.kind !== 'HINT' || record.hintLevel !== nextHint)
+              return false;
+            if (record.status === 'SUPPORTED') nextHint++;
+          }
+          return true;
+        });
+      const completeBrowserProfile =
+        completeObservations && completeSupportedProfile;
       const browserP95 = percentile(browserDurations, 0.95);
       const browserPass = completeBrowserProfile && browserP95 < 12000;
       return {
@@ -540,6 +662,7 @@ export async function evaluationReport({
         // Only native browser artifacts correlated with this run and the API
         // response can satisfy this gate. HTTP-only journals stay blocked.
         browserObservedCount: browserDurations.length,
+        browserCampaignComplete: completeObservations,
         browserMissingCount: samples.length - browserDurations.length,
         browserInvalidCount: browserChecks.filter(
           (check) => check.status === 'INVALID',
@@ -557,15 +680,19 @@ export async function evaluationReport({
           ? browserPass
             ? 'PASS'
             : 'FAIL'
-          : 'BLOCKED',
+          : completeObservations
+            ? 'FAIL'
+            : 'BLOCKED',
         documentaryTargetReason: completeBrowserProfile
           ? browserPass
             ? null
             : 'BROWSER_P95_TARGET_EXCEEDED'
-          : browserDurations.length ||
-              browserChecks.some((check) => check.status === 'INVALID')
-            ? 'BROWSER_PROFILE_INCOMPLETE_OR_INVALID'
-            : 'BROWSER_RENDER_EVIDENCE_UNAVAILABLE',
+          : completeObservations
+            ? 'BROWSER_RESPONSES_DEGRADED'
+            : browserDurations.length ||
+                browserChecks.some((check) => check.status === 'INVALID')
+              ? 'BROWSER_PROFILE_INCOMPLETE_OR_INVALID'
+              : 'BROWSER_RENDER_EVIDENCE_UNAVAILABLE',
       };
     }),
   );
@@ -581,6 +708,9 @@ export async function evaluationReport({
     candidateFingerprint: plan.candidateFingerprint,
     corpusHash: prepared.corpusHash,
     configuration: plan.profiles,
+    ...(plan.generationRequestPolicyVersion && {
+      generationRequestPolicyVersion: plan.generationRequestPolicyVersion,
+    }),
     stages: value.stages,
     profiles,
     samples: value.samples,

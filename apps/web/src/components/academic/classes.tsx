@@ -20,6 +20,7 @@ import {
   useOperation,
 } from '@/components/identity-forms';
 import { Button } from '@/components/ui/button';
+import { TourStop } from '@/components/role-tour';
 import {
   LoadState,
   RecordForm,
@@ -285,7 +286,9 @@ export function Classes({
       title={role === 'STUDENT' ? 'Mis clases' : 'Clases'}
       action={
         role === 'STUDENT' ? (
-          <EnrollmentForm done={resource.reload} />
+          <TourStop target="enroll">
+            <EnrollmentForm done={resource.reload} />
+          </TourStop>
         ) : (
           <ClassForm
             orgId={orgId}

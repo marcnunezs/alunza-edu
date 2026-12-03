@@ -8,7 +8,7 @@ Lee el alcance autorizado y los cambios previos de Git. Contrasta los manifests,
 
 El workspace usa npm con `apps/*` y `packages/*`, un único lockfile y herramientas fijadas. Las responsabilidades actuales están en `AppModule.register` y en las carpetas reales; una reorganización no es requisito implícito de una nueva función. Consulta el registro del incremento antes de interpretar una propuesta histórica como trabajo pendiente.
 
-AD-ARQ-001 y AD-IA-001 siguen vigentes: Next.js en Vercel, NestJS en Azure Container Apps, Supabase, Vercel Sandbox productivo/Docker local y Azure OpenAI configurable. Un ensayo local o un adaptador implementado no acredita el despliegue o proveedor remoto. Esta guía tampoco autoriza iniciar IMP-06.
+En la entrega de diciembre, Next.js, NestJS, Supabase y el ejecutor Docker se inician en el Lenovo. La ayuda real usa Azure OpenAI detrás de los adaptadores de AD-IA-001. Los destinos de publicación de AD-ARQ-001 pertenecen al diseño original. [Decisión vigente](../../specs/00-fuentes-y-decisiones.md).
 
 ## Mantén versiones y configuración coherentes
 

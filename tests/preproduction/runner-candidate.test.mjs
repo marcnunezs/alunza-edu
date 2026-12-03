@@ -380,6 +380,7 @@ describe('offline source candidate', () => {
     'infra/preproduction/Job.Dockerfile',
     'infra/preproduction/Job.Dockerfile.dockerignore',
     'supabase/.gitignore',
+    'infra/runner/linux-vm/.gitattributes',
     'infra/runner/linux-vm/broker.py',
     'tests/runner/linux-vm/test_broker.py',
     'tests/fixtures/tls/local-test-only.key',
@@ -412,6 +413,23 @@ describe('offline source candidate', () => {
     ]);
   });
 
+  test('restores the versioned report image byte for byte and rejects a replacement', async () => {
+    const directory = await fixture();
+    const path = 'docs/work/evidence/imp-03/imp03-cerrada.png';
+    const bytes = await readFile(new URL('../../' + path, import.meta.url));
+    await put(directory, path, bytes);
+    const candidate = await prepareCandidate(directory, 'report-image');
+    const target = join(directory, '.local', 'restored');
+    await restoreCandidate(candidate.candidate, target, {
+      expectedManifestSha256: candidate.manifestSha256,
+    });
+    expect(await readFile(join(target, path))).toEqual(bytes);
+    await put(directory, path, Buffer.concat([bytes, Buffer.from('edit')]));
+    await expect(prepareCandidate(directory, 'changed-image')).rejects.toThrow(
+      'REPORT_IMAGE_CHANGED',
+    );
+  });
+
   test.each(['../escape', '/absolute', 'C:/escape', 'x\\y', 'with space'])(
     'rejects unsafe label %s',
     async (label) => {
@@ -438,6 +456,7 @@ describe('offline source candidate', () => {
     'scripts/legacy.pyo',
     'scripts/credentials.json',
     'tests/private.key',
+    'docs/work/evidence/imp-03/unreviewed.png',
     'supabase/signing_keys.json',
     'apps/web/next-env.d.ts',
     'packages/contracts/openapi.json',

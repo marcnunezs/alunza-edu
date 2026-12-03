@@ -1,5 +1,7 @@
 # Especificación del plan de entrega
 
+El cierre acordado el 02/12/2026 se organiza en [cinco fases para el Lenovo](../docs/plan/cierre-local-cinco-fases.md). El calendario siguiente documenta la planificación académica original.
+
 ## Línea base, estado y referencias
 
 Alunza se planificó para **18 semanas académicas, del 11/08/2026 al 17/12/2026**, con nueve sprints de dos semanas, S0 a S8. La línea base contiene **27 historias y 184 puntos planificados**. S0/S1 cerraron definición y documentación al 02/09/2026; la revisión técnica del 04/09/2026 actualizó arquitectura mediante AD-ARQ-001. Ninguno de esos cierres demuestra software implementado o aprobación docente. La fecha prevista de planificación/inicio de S2 en MIN-008 es el 08/09/2026; este documento no presupone que ese inicio haya ocurrido.

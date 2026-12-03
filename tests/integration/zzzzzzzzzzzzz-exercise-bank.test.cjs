@@ -31,6 +31,12 @@ beforeAll(async () => {
   if (process.env.ALUNZA_TEST_API_URL !== 'http://127.0.0.1:4300')
     throw new Error('Bank integration requires isolated LAB TEST.');
   const state = JSON.parse(readFileSync(process.env.ALUNZA_TEST_STATE, 'utf8'));
+  const {
+    assertIntegrationTestState,
+  } = require('../laboratory-test-state.cjs');
+  assertIntegrationTestState(state);
+  const { seedAcademic } = await import('../../scripts/academic-fixture.mjs');
+  await seedAcademic(state);
   const { createExerciseBankHarness } =
     await import('../e2e/exercise-bank-fixture.mjs');
   harness = await createExerciseBankHarness(state);

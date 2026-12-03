@@ -1,6 +1,8 @@
 node_modules/
 .next/
 .next-e2e/
+.next-local-demo/
+.next-local-verification/
 cypress/videos/
 cypress/screenshots/
 cypress.env.json

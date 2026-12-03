@@ -11,6 +11,7 @@ do $$ declare r regprocedure; begin
 end $$;
 set local search_path=public,extensions;
 select no_plan();
+-- BEGIN shared slot admission fixture (PostgreSQL isolationtester).
 insert into auth.users(id,email,email_confirmed_at)
 select ('91000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'academic-'||n||'@alunza.test',now() from generate_series(1,5) n;
 insert into auth.sessions(id,user_id)
@@ -71,6 +72,7 @@ create function pg_temp.admit(n integer,purpose text default 'RUN',capacity text
  return app_private.admit_practice_submit(pg_temp.cid(n),'97000000-0000-4000-8000-000000000001','98000000-0000-4000-8000-000000000001',
  '96100000-0000-4000-8000-000000000001',coalesce(operation_key,'vm-cap-key-'||n),payload_digest,'module.exports.solve=(a,b)=>a+b;',null,'imp-03-quickjs.13',pg_temp.cid(900),available,10,32,120,ctx,capacity);
 end $$;
+-- END shared slot admission fixture.
 create function pg_temp.token(n integer) returns uuid language sql security definer as $$
  select lease_token from app.executions where id=pg_temp.cid(n) union all select lease_token from app_private.submission_reservations where id=pg_temp.cid(n)
 $$;
@@ -130,6 +132,52 @@ select is(pg_temp.admit(5,'RUN','READY',pg_temp.ctx(802))->>'kind','reserved','N
 select is(pg_temp.admit(99,'SUBMIT','BUSY',pg_temp.ctx(),'vm-cap-key-3')->>'kind','replay','SUBMIT replay also bypasses capacity safely');
 set local app.actor_id=''; set local app.session_id='';
 select lives_ok($$select pg_temp.retire(5)$$,'Final test resource retired without VM');
+reset role;
+select ok(not exists(
+ select 1 from unnest(array['alunza_app','anon','authenticated','service_role','alunza_identity']) r
+ where has_table_privilege(r,'app_private.local_vm_host_capacity','insert, update, delete, truncate')
+),'Only the operator can change capacity; the definer role is read-only');
+select throws_ok($$insert into app_private.local_vm_host_capacity values(pg_temp.cid(800),5)$$,'23514',null,'Capacity cannot exceed four');
+select throws_ok($$insert into app_private.local_vm_host_capacity values(pg_temp.cid(800),0)$$,'23514',null,'Capacity cannot be zero');
+insert into app_private.local_vm_host_capacity values(pg_temp.cid(800),4);
+set local role alunza_app;
+set local app.actor_id='91000000-0000-4000-8000-000000000003'; set local app.session_id='91100000-0000-4000-8000-000000000003';
+select is(pg_temp.admit(10)->>'kind','reserved','Opted-in host accepts RUN');
+select is(pg_temp.admit(11,'SUBMIT')->>'kind','reserved','Host shares a second slot with SUBMIT');
+select throws_ok($$select pg_temp.admit(12,'RUN','READY',pg_temp.ctx(802))$$,'P0001','DEPENDENCY_UNAVAILABLE','A new generation cannot ignore unresolved resources on the same host');
+select is(pg_temp.admit(12)->>'kind','reserved','Healthy reservations in one generation share the host');
+select is(pg_temp.admit(13)->>'kind','reserved','Fourth slot admits independently');
+select throws_ok($$select pg_temp.admit(14,'SUBMIT')$$,'P0001','RUNNER_BUSY','Fifth reservation sees the full durable host');
+select throws_ok($$select pg_temp.admit(15,'RUN','UNCERTAIN')$$,'P0001','DEPENDENCY_UNAVAILABLE','Uncertain broker remains unavailable with multiple slots');
+reset role;
+select is((select array_agg(host_slot order by host_slot) from app_private.local_vm_resources where cleanup_state='PENDING'
+ and context->>'hostId'=pg_temp.cid(800)::text),array[1,2,3,4]::smallint[],'Physical slot unique per active reservation');
+select throws_ok($$update app_private.local_vm_host_capacity set max_slots=3 where host_id=pg_temp.cid(800)$$,'23514','LOCAL_VM_SLOTS_OCCUPIED','Operator cannot invalidate an occupied slot');
+select throws_ok($$delete from app_private.local_vm_host_capacity where host_id=pg_temp.cid(800)$$,'23514','LOCAL_VM_SLOTS_OCCUPIED','Default capacity cannot strand live slots');
+select throws_ok($$update app_private.local_vm_resources set host_slot=4 where execution_id=pg_temp.cid(10)$$,'23514','IMMUTABLE_LOCAL_VM_RESOURCE','Slot immutable even before creation');
+select is((select count(*) from app.operation_keys where key in ('vm-cap-key-14','vm-cap-key-15')),0::bigint,'Rejected submissions leave no idempotency or frequency use');
+set local role alunza_app;
+set local app.actor_id=''; set local app.session_id='';
+select lives_ok($$select pg_temp.retire(11)$$,'Verified cleanup frees just the matching slot');
+set local app.actor_id='91000000-0000-4000-8000-000000000003'; set local app.session_id='91100000-0000-4000-8000-000000000003';
+select is(pg_temp.admit(14,'SUBMIT')->>'kind','reserved','An unchanged rejected key can use the newly retired slot');
+reset role;
+select is((select host_slot from app_private.local_vm_resources where execution_id=pg_temp.cid(14)),2::smallint,'Other pending slots retain their reservations');
+set local role alunza_app;
+set local app.actor_id=''; set local app.session_id='';
+select lives_ok($$select pg_temp.retire(14)$$,'Free one multi-slot position before uncertainty test');
+reset role;
+update app.executions set lease_until=clock_timestamp()-interval '1 second' where id=pg_temp.cid(10);
+set local role alunza_app;
+set local app.actor_id='91000000-0000-4000-8000-000000000003'; set local app.session_id='91100000-0000-4000-8000-000000000003';
+select throws_ok($$select pg_temp.admit(16)$$,'P0001','DEPENDENCY_UNAVAILABLE','Unreconciled expired lease blocks admission even when a slot is free');
+reset role;
+update app.executions set lease_until=clock_timestamp()+interval '2 minutes' where id=pg_temp.cid(10);
+update app_private.local_vm_resources set creation_state='UNKNOWN',input_sha256=repeat('d',64),
+ dispatched_at=transaction_timestamp()-interval '30 seconds',normal_deadline_at=transaction_timestamp()-interval '20 seconds',
+ cleanup_deadline_at=transaction_timestamp()-interval '10 seconds' where execution_id=pg_temp.cid(12);
+set local role alunza_app;
+select throws_ok($$select pg_temp.admit(17)$$,'P0001','DEPENDENCY_UNAVAILABLE','Expired cleanup deadline blocks the host even with a live execution lease');
 select * from finish();
 rollback;
 

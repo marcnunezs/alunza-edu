@@ -52,6 +52,7 @@ const sourceSchema = z.strictObject({
 });
 const evidenceSchema = z.strictObject({
   version: z.literal('help-measurement-1'),
+  calibrationProtocol: z.literal('five-per-training-example-1').optional(),
   origin: z.enum(['AZURE', 'TEST']),
   runId: z.uuid(),
   binding: bindingSchema,
@@ -64,6 +65,12 @@ const evidenceSchema = z.strictObject({
         id: label,
         groupId: label,
         split: z.enum(['calibration', 'validation']),
+        repetition: z
+          .strictObject({
+            exampleId: label,
+            index: z.number().int().min(1).max(5),
+          })
+          .optional(),
         expected: z.enum(['SUPPORTED', 'NO_EVIDENCE']),
         relevantChunkIds: z.array(z.uuid()).max(100),
         candidates: z.array(candidateSchema).max(5),
@@ -87,6 +94,7 @@ export type HelpCalibrationEvidence = z.infer<typeof evidenceSchema>;
 export interface TrustedHelpCalibrationEvidence {
   /** Populate exclusively from authoritative server records, not uploaded JSON. */
   origin: 'AZURE' | 'TEST';
+  calibrationProtocol?: 'five-per-training-example-1';
   runId: string;
   binding: HelpCalibrationBinding;
   corpus: HelpCalibrationEvidence['corpus'];
@@ -108,7 +116,9 @@ export const verifiedHelpCalibrationArtifactSchema = z
     if (
       value.receiptCount !== value.observationCount ||
       value.observationCount !==
-        value.measurement.calibrationCases + value.measurement.validationCases
+        value.measurement.calibrationCases *
+          (value.measurement.calibrationProtocol ? 5 : 1) +
+          value.measurement.validationCases
     )
       context.addIssue({
         code: 'custom',
@@ -137,6 +147,89 @@ function same(a: unknown, b: unknown): boolean {
   return canonical(a) === canonical(b);
 }
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+function independentCalibrationCases(
+  data: HelpCalibrationEvidence,
+): HelpCalibrationCase[] {
+  if (!data.calibrationProtocol) {
+    if (data.cases.some((test) => test.repetition)) invalid();
+    return data.cases;
+  }
+  const queries = new Map(
+    data.queries.map((query) => [query.caseId, query.queryHash]),
+  );
+  const groups = new Map<string, HelpCalibrationEvidence['cases']>();
+  const result: HelpCalibrationCase[] = [];
+  const fittingHashes = new Set<string>();
+  for (const test of data.cases) {
+    if (
+      new Set(test.candidates.map((item) => item.chunkId)).size !==
+      test.candidates.length
+    )
+      invalid();
+    if (test.split === 'validation') {
+      if (test.repetition) invalid();
+      result.push(test);
+      continue;
+    }
+    if (!test.repetition) invalid();
+    const name = test.repetition.exampleId;
+    const group = groups.get(name) ?? [];
+    group.push(test);
+    groups.set(name, group);
+  }
+  for (const [id, group] of groups) {
+    const first = group[0]!;
+    const queryHash = queries.get(first.id);
+    const relevant = [...first.relevantChunkIds].sort();
+    if (
+      !queryHash ||
+      fittingHashes.has(queryHash) ||
+      group.length !== 5 ||
+      new Set(group.map((test) => test.repetition!.index)).size !== 5 ||
+      group.some(
+        (test) =>
+          queries.get(test.id) !== queryHash ||
+          test.groupId !== first.groupId ||
+          test.expected !== first.expected ||
+          !same([...test.relevantChunkIds].sort(), relevant),
+      )
+    )
+      invalid();
+    fittingHashes.add(queryHash);
+    // All five observations must contain a relevant result within the threshold.
+    // The worst of their nearest positives and the nearest irrelevant candidate
+    // are sufficient statistics for every measured threshold.
+    const nearest = group.map(
+      (test) =>
+        test.candidates
+          .filter((item) => relevant.includes(item.chunkId))
+          .sort((a, b) => a.distance - b.distance)[0],
+    );
+    const candidates: HelpCalibrationCase['candidates'] = [];
+    if (nearest.every((item) => item !== undefined)) {
+      candidates.push(
+        nearest.reduce((worst, item) =>
+          item.distance > worst.distance ? item : worst,
+        ),
+      );
+    }
+    const wrong = group
+      .flatMap((test) => test.candidates)
+      .filter((item) => !relevant.includes(item.chunkId))
+      .sort((a, b) => a.distance - b.distance)[0];
+    if (wrong) candidates.push(wrong);
+    result.push({
+      id,
+      groupId: first.groupId,
+      split: 'calibration',
+      expected: first.expected,
+      relevantChunkIds: relevant,
+      candidates,
+    });
+  }
+  return result;
+}
 export function parseVerifiedHelpCalibrationArtifact(
   value: unknown,
 ): VerifiedHelpCalibrationArtifact {
@@ -164,6 +257,7 @@ export function calibrateHelpEvidenceFromReceipts(
     const data = evidenceSchema.parse(value);
     if (
       data.origin !== trusted.origin ||
+      data.calibrationProtocol !== trusted.calibrationProtocol ||
       data.runId !== trusted.runId ||
       !same(data.binding, bindingSchema.parse(trusted.binding)) ||
       data.binding.queryVersion !== HELP_QUERY_VERSION ||
@@ -228,6 +322,13 @@ export function calibrateHelpEvidenceFromReceipts(
       .parse(trusted.receipts);
     const byId = new Map(receipts.map((receipt) => [receipt.callId, receipt]));
     if (
+      data.calibrationProtocol &&
+      data.origin === 'AZURE' &&
+      new Set(receipts.map((receipt) => receipt.requestId)).size !==
+        receipts.length
+    )
+      invalid();
+    if (
       data.cases.length !== data.queries.length ||
       queries.size !== data.cases.length ||
       observations.size !== data.cases.length ||
@@ -288,10 +389,11 @@ export function calibrateHelpEvidenceFromReceipts(
         invalid();
       used.add(receipt.callId);
     }
+    const labelledCases = independentCalibrationCases(data);
     const measurement = calibrateHelpEvidence({
       measurementProvider: 'azure',
       binding: data.binding,
-      cases: data.cases as HelpCalibrationCase[],
+      cases: labelledCases,
     });
     // Legacy measurement is the pure algorithm result. The envelope origin is
     // authoritative: a TEST run never becomes a production artifact.
@@ -299,7 +401,12 @@ export function calibrateHelpEvidenceFromReceipts(
       version: 'help-evidence-2',
       origin: data.origin,
       runId: data.runId,
-      measurement,
+      measurement: data.calibrationProtocol
+        ? {
+            ...measurement,
+            calibrationProtocol: data.calibrationProtocol,
+          }
+        : measurement,
       evidenceHash: helpMeasurementHash({
         ...data,
         corpus,

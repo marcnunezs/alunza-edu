@@ -37,7 +37,7 @@ class CheckpointUncertain extends Error {}
 export class HelpWorker implements OnModuleInit, OnModuleDestroy {
   private stopped = false;
   private timer?: NodeJS.Timeout;
-  private running?: Promise<void>;
+  private readonly running = new Set<Promise<void>>();
   constructor(
     private readonly repository: HelpRepository,
     @Inject(HELP_PROVIDER_FACTORY)
@@ -48,22 +48,35 @@ export class HelpWorker implements OnModuleInit, OnModuleDestroy {
   onModuleInit() {
     if (this.config.helpWorkerEnabled) this.schedule();
   }
-  private schedule() {
-    if (this.stopped) return;
+  private schedule(delay = 500) {
+    if (
+      this.stopped ||
+      this.timer ||
+      this.running.size >= this.config.helpWorkerConcurrency
+    )
+      return;
     this.timer = setTimeout(() => {
-      this.running = this.tick()
+      this.timer = undefined;
+      let claimed = false;
+      const task = this.tick(() => {
+        claimed = true;
+        // A claimed row has its own fenced lease. Only then look for another
+        // one, so an empty queue still costs one poll per interval.
+        this.schedule(0);
+      })
         .catch(() => undefined)
         .finally(() => {
-          this.running = undefined;
-          this.schedule();
+          this.running.delete(task);
+          this.schedule(claimed ? 0 : 500);
         });
-    }, 500);
+      this.running.add(task);
+    }, delay);
     this.timer.unref();
   }
   async onModuleDestroy() {
     this.stopped = true;
     clearTimeout(this.timer);
-    await this.running;
+    await Promise.allSettled(this.running);
   }
   private async checkpoint<T>(operation: () => Promise<T>): Promise<T> {
     try {
@@ -152,9 +165,10 @@ export class HelpWorker implements OnModuleInit, OnModuleDestroy {
       throw new CheckpointUncertain();
     return result;
   }
-  async tick() {
+  async tick(onClaim?: () => void) {
     const job = await this.repository.claim();
     if (!job) return;
+    onClaim?.();
     const controller = new AbortController();
     const remaining = Date.parse(job.deadlineAt) - Date.now();
     if (remaining <= 0) return; // The next claim persists the deadline fallback.

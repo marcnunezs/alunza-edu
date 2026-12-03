@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
 import { applicationUrl } from './local.mjs';
-import { assertRuntimeTarget, testTarget } from './local-target.mjs';
+import { assertRuntimeTarget } from './local-target.mjs';
+import { integrationTarget as testTarget } from './integration-target.mjs';
 
 function check(value, message) {
   if (!value) throw new Error(`Evaluation ledger: ${message}`);

@@ -1,5 +1,9 @@
 # IMP-07 · Calidad integral y preparación del candidato
 
+El [ensayo local de recuperación de DEMO del 26/11](../work/LOCAL-recuperacion-demo-2026-11-26.md)
+trata la restauración de base, archivos, citas y permisos de IMP-07.07. El resto
+de las obligaciones de la fase conserva su seguimiento independiente.
+
 Estado: **IMP-07.01 completado en su alcance de auditoría de cobertura y control offline**, según el [registro de trabajo](../work/IMP-07-coverage.md) y la [matriz](../work/IMP-07-coverage-matrix.json); .02–.08 mantienen su planificación y no se declaran ejecutados por este corte. Esta fase completa y reúne las comprobaciones que comienzan en IMP-00/01 y acompañan cada función. No concentra al final la seguridad, las pruebas, la accesibilidad ni la integración con servicios. Se conserva el alcance de 27 RF, 108 escenarios, 29 RNF y 6 ORG.
 
 Consulta el [índice del plan](README.md), [AGENTS.md](../../AGENTS.md), los [criterios funcionales](../../specs/03-flujos-y-criterios-de-aceptacion.md), [calidad](../../specs/10-calidad-y-pruebas.md), [seguridad](../../specs/09-seguridad-y-privacidad.md), [operación](../../specs/11-operacion-y-despliegue.md) y la [guía de pruebas](../agent/10-pruebas-y-evidencias.md). Las matrices siguientes asignan trabajo; no sustituyen el texto de aceptación de esas fuentes.

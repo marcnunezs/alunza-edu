@@ -28,20 +28,19 @@ export function imageIdentity(
   image?: string,
   signal?: AbortSignal,
 ): Promise<string>;
+type CapsuleInput = import('../../packages/runner/src/index.js').CapsuleInput;
 export function runCapsule(
-  input: {
-    executionId: string;
-    code: string;
-    args: unknown[];
-    budgetMs: number;
-    outputRemaining: number;
-  },
+  input:
+    CapsuleInput | { executionId: string; readInput(): Promise<CapsuleInput> },
   options?: {
     image?: string;
     signal?: AbortSignal;
     observeTiming?: TimingObserver;
     runtime?: DockerRuntimeIdentity;
     expectedBoundary?: string;
+    desktopEnvelope?: import('./desktop-envelope.mjs').DesktopEnvelope;
+    verifyAttemptOnClose?: boolean;
+    afterSend?: () => void;
     beforeSend?: () => Promise<void>;
     deadlineMs?: number;
     probe?:

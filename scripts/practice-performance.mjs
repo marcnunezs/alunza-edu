@@ -36,6 +36,7 @@ import {
 } from '../fixtures/demo/academic.mjs';
 
 const mode = process.argv.includes('--submit') ? 'SUBMIT' : 'RUN';
+const useSubmitWorkspace = process.argv.includes('--submit-workspace');
 const continuousEnabled = process.argv.includes('--continuous-diagnostics');
 if (continuousEnabled && mode !== 'SUBMIT')
   throw new Error(
@@ -149,7 +150,8 @@ function profiles() {
 }
 let phase = 'prepare-test-environment';
 try {
-  await withTestEnvironment(async ({ ctx, state }) => {
+  const measure = async ({ ctx, state }) => {
+    summary.projectId = ctx.projectId;
     phase = 'seed-and-build';
     await seedAcademic(state);
     await buildApi();
@@ -171,7 +173,10 @@ try {
         'La imagen local preparada del ejecutor no está disponible.',
       );
     summary.candidateFingerprint = await candidateFingerprint();
-    summary.environmentManifest = await submitEnvironmentManifest();
+    summary.environmentManifest = await submitEnvironmentManifest(
+      undefined,
+      ctx,
+    );
     const identity = JSON.parse(
       await readFile(join(root, 'fixtures/foundation/identity.json'), 'utf8'),
     );
@@ -484,7 +489,7 @@ try {
         finalAvailability.image === summary.runner.image;
       summary.candidateUnchanged =
         summary.candidateFingerprint === (await candidateFingerprint());
-      const finalEnvironment = await submitEnvironmentManifest();
+      const finalEnvironment = await submitEnvironmentManifest(undefined, ctx);
       summary.finalEnvironmentManifest = finalEnvironment;
       summary.environmentUnchanged =
         JSON.stringify(finalEnvironment.docker) ===
@@ -499,6 +504,9 @@ try {
       await api?.stop();
       await Promise.all(sessions.map((auth) => auth.auth.signOut()));
     }
+  };
+  await withTestEnvironment(measure, [], {
+    submitVerification: useSubmitWorkspace,
   });
   summary.profiles = profiles();
   summary.diagnostics.continuousCleanupVerified = continuousEnabled

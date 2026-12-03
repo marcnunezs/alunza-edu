@@ -8,6 +8,7 @@ import { useApiResource } from '@/lib/use-api-resource';
 import { RequestError } from '@/components/request-error';
 import { roleLabels, SelectField } from '@/components/identity-forms';
 import { Button } from '@/components/ui/button';
+import { RoleTour } from '@/components/role-tour';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 
 function OrganizationDetails({ id }: { id: string }) {
@@ -133,12 +134,34 @@ export function HomePanel() {
                     </div>
                   ) : null}
                   {membership.accessMode === 'OPERATE' ? (
-                    <Button asChild variant="outline">
-                      <Link href={`/academia?org=${membership.organizationId}`}>
-                        Abrir clases y contenido
-                      </Link>
-                    </Button>
-                  ) : null}
+                    <div className="flex flex-wrap gap-3">
+                      <Button asChild variant="outline">
+                        <Link
+                          href={`/academia?org=${membership.organizationId}`}
+                        >
+                          Abrir clases y contenido
+                        </Link>
+                      </Button>
+                      <Button asChild variant="outline">
+                        <Link
+                          href={`/academia?org=${membership.organizationId}&tutorial=1`}
+                        >
+                          Iniciar tutorial
+                        </Link>
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <p className="text-sm text-muted-foreground">
+                        Puedes practicar con el tutorial de tu rol. Los pasos
+                        describen las herramientas de una organización activa.
+                      </p>
+                      <RoleTour
+                        organizationId={membership.organizationId}
+                        role={membership.role}
+                      />
+                    </div>
+                  )}
                 </div>
               </>
             ) : (

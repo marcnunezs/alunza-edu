@@ -1,6 +1,91 @@
 # IMP-08 · Entrega reproducible y operación
 
-Estado: **plan propuesto, sin despliegue ni aceptación acreditados**. Esta fase consolida la versión, los procedimientos y la evidencia de operación iniciados en IMP-00. Las rutas de scripts, configuración y manuales mencionadas son propuestas hasta que la implementación las cree y verifique.
+## Entrega local para el instituto
+
+El alcance acordado el 02/12/2026 es entregar Alunza en el Lenovo. Next.js, NestJS, Docker, Supabase Auth, PostgreSQL y Storage se ejecutan en el equipo. La demo reproducible usa el proveedor TEST y datos ficticios. Para la campaña del 2 de diciembre se utilizó el recurso Azure OpenAI existente con un tope acumulado de USD 5. El perfil del repositorio principal utiliza TEST. Este cambio retira el alojamiento y la publicación remotos del plan. [Guía de arranque y verificación](../guides/desarrollo-local.md).
+
+El ensayo de la defensa empieza con el profesor publicando una actividad. Desde otra sesión, el estudiante abre esa actividad, ejecuta su solución, la entrega y comprueba que el intento sigue visible al recargar. El profesor consulta ese mismo intento y el avance del estudiante. Se prioriza corregir cualquier fallo que interrumpa el recorrido. Para preparar la presentación se cotejan las pantallas con los manuales y se conserva la evidencia de la versión ensayada, que también sirve de respaldo durante la defensa. [Plan académico](../../specs/12-plan-de-entrega.md) · [Evidencia previa de los tres roles](../work/LOCAL-estabilizacion-2026-11-24.md).
+
+El 29/11/2026 se prepararon los manuales de [estudiante](../guias-roles/estudiante.md),
+[profesor](../guias-roles/profesor.md) y [administración](../guias-roles/administracion.md).
+Las acciones y los nombres de pantalla se contrastaron con la aplicación.
+Queda que una persona de cada rol siga el recorrido y comunique dónde necesita ayuda.
+El [ensayo de restauración local](../work/LOCAL-recuperacion-demo-2026-11-26.md)
+precede a la reversión y restauración verificadas el 30/11 en el Lenovo.
+
+**IMP-08.01 tiene verificación técnica local al 30/11/2026.** Una copia
+limpia del candidato arrancó en el Lenovo con el lockfile, el ejecutor Docker
+y Supabase CLI. Después del reinicio, la API en Compose recuperó los cuatro
+intentos y el avance. El [registro de reproducción](../work/IMP-08-01-reproduccion-local.md)
+identifica la versión, los comandos, los límites de red y la revisión pendiente.
+El [guion de IMP-08.02](../guides/demo-canonica-local.md) parte de esa reproducción
+y utiliza una base desechable para repetir el seed y ensayar la revocación docente.
+
+**IMP-08.02 tiene verificación técnica local al 30/11/2026.** Ambas cargas
+conservaron los 12 perfiles, los 10 ejercicios y los seis documentos, dos por
+clase. Sobre esos datos se comprobaron la publicación, los tres resultados de
+ejecución Docker, la pista TEST con fuente, el avance 1/1 y la pérdida y
+restitución del acceso docente con la misma sesión. El [registro del
+ensayo](../work/IMP-08-02-demo-canonica.md) identifica la versión y las
+comprobaciones. Sigue pendiente que otro integrante
+presente el guion y que el equipo docente registre su valoración.
+
+**IMP-08.03 se ensayó en el Lenovo el 30/11/2026.** El [runbook](../guides/operacion-demo-local.md)
+permite distinguir una caída de PostgreSQL de un fallo de ayuda y rastrear una
+entrega hasta sus recibos. El [inventario](../guides/configuracion-operativa.md)
+identifica cuotas, costos y destinatarios propuestos. El [registro de operación](../work/IMP-08-03-operacion-local.md)
+separa las lecturas de DEMO de la recuperación ensayada en SUBMIT. Quedan
+pendientes la revisión del operador y la asignación de responsables.
+
+**IMP-08.04 tiene ensayo técnico local al 30/11/2026.** La API compatible
+volvió a leer la entrega creada con la revisión defectuosa y aceptó otra
+entrega en la misma BD. En recursos separados se recuperaron el punto WAL,
+los archivos de Storage, las citas y los accesos de la demo. El
+[procedimiento](../guides/rollback-y-restauracion-local.md) detalla cómo
+repetir las dos maniobras. El [registro de ensayo](../work/IMP-08-04-recuperacion-local.md)
+identifica artefactos, duraciones y comprobaciones. Siguen pendientes la
+reproducción por otro integrante y los objetivos de recuperación de DEC-009.
+El acta del candidato de entrega enlaza los resultados posteriores.
+
+## Cierre del candidato local
+
+El 02/12 se verificó la instalación desde el ZIP de las 09:46 y la coincidencia de sus 1.172 fuentes. Los tres roles pasaron 13 controles HTTP y las seis comprobaciones de relectura tras reiniciar. El ensayo de interfaz recorrió seis vistas en Chrome. Al llevar el foco con Tab, Narrador anunció el campo de código del estudiante, el selector de actividad del profesor y el filtro de actor de administración. La revisión docente sigue abierta. [Reproducción y accesibilidad de la entrega](../work/entrega-accesibilidad-reproduccion-2026-12-02.md).
+
+Los 108 escenarios tienen evidencia en la matriz de 276 comprobaciones locales. En V5 pasaron 124 de los 125 casos de Chrome. El único fallo fue el tiempo de exportación CSV. En V6 pasaron sus ocho casos y las 50 descargas de 10.000 filas quedaron íntegras, con p95 de 2,345 s. En la suite completa V6 pasaron 118/125 y el CSV obtuvo p95 de 2,138 s. Siete casos compartieron una preparación rechazada al confirmar el intento contra el reloj de la base. En V5 se midieron 37 perfiles de API, 1.850 peticiones calientes y 82 primeras lecturas, con cero fallos y p95 caliente máximo de 212,1 ms. [Verificación funcional de la entrega](../work/cierre-local-verificacion-funcional.md).
+
+La séptima campaña de ayuda Azure del 02/12 alcanzó 100/100 respuestas respaldadas y visibles con una sesión y 100/100 con cuatro, con p95 de 7,6761 y 7,7252 s, respectivamente. En la validación con documentos reservados recuperó uno de dos positivos y tuvo cero falsos positivos. El consumo acumulado de las siete campañas fue de USD 0,585859 por 1.376 llamadas. La valoración del docente continúa pendiente. [Acta de la entrega local](../work/entrega-local-2026-12-02.md).
+
+| Trabajo | Evidencia para darlo por terminado |
+| --- | --- |
+| IMP-08.05. Manuales y defensa | Guías por rol y documentos de Fase 3 con las pantallas del candidato, los resultados fechados y la ayuda identificada como TEST o Azure. Se conserva la autoría de los documentos originales. |
+| IMP-08.06. Versión reproducible | Manifiesto SHA-256 de las fuentes, lockfile, versiones del runtime y de las imágenes, migraciones y comando de verificación. Otra copia arranca con el perfil de reproducción y relee los intentos tras reiniciar. |
+| IMP-08.07. Publicación remota | Fuera del alcance acordado para esta entrega. |
+| IMP-08.08. Entrega y contingencia | El operador demuestra los tres roles desde el navegador y documenta cómo recuperar una entrega incierta o restaurar la copia. La revisión docente y la aceptación del instituto se registran cuando intervengan las personas correspondientes. |
+
+El [acta técnica del candidato](../work/entrega-local-2026-12-02.md) reúne las comprobaciones de este cierre. Los registros IMP-08.01 a .04 conservan las fechas y los entornos de los ensayos de noviembre.
+
+El 02/12 se midió la API de la copia instalada desde el ZIP de las 09:46, con las otras campañas detenidas. En serie y con cuatro solicitudes simultáneas, RUN obtuvo p95 de 1,700 y 3,643 s y SUBMIT, de 2,359 y 3,912 s. Las 200 respuestas fueron válidas. Después de un arranque que agotó su plazo antes de producir muestras, las tres series consecutivas de SUBMIT aprobaron con 300/300 respuestas y p95 máximo de 4,026 s. El banco de diez ejercicios aprobó sus 20 comprobaciones con Docker. Se conservan el fallo de arranque y el ensayo con carga concurrente. [Muestras, tiempos y condiciones del Lenovo](../work/entrega-accesibilidad-reproduccion-2026-12-02.md#rendimiento-de-run-y-submit).
+
+En V8, tras corregir el cierre de intentos con la migración 32, SUBMIT volvió a aprobar en el mismo equipo. Hubo 100 respuestas válidas y los p95 fueron 2,269 s con una solicitud y 4,619 s con cuatro simultáneas. El ensayo de actualización conservó cinco intentos y una revisión. Pasaron 267/267 pruebas HTTP y 1.830/1.830 aserciones SQL. [Confirmación con la migración 32](../work/entrega-accesibilidad-reproduccion-2026-12-02.md#confirmaci%C3%B3n-de-submit-tras-la-migraci%C3%B3n-32).
+
+En la suite completa de Chrome V8 aprobaron 124 de 125 casos. Los siete escenarios afectados por el reloj en V6 pasaron. La exportación publicó 50/50 CSV íntegros de 10.000 filas y su p95 de 3,109 s excedió la meta de 3 s. Las dos confirmaciones consecutivas, cada una de ocho casos y 50 descargas medidas, aprobaron con p95 de 2,084 y 2,522 s. [Resultados de los tres ensayos de exportación](../work/cierre-local-verificacion-funcional.md).
+
+La DEMO original pasó los seis controles de relectura con 32 migraciones. En la primera preparación del respaldo cambió la huella de origen y la verificación detuvo el proceso. Con las escrituras de web/API en pausa, el respaldo físico `2ad22f256820` se restauró sobre volúmenes vacíos en 137,026 s. Coincidieron 88 tablas, 32 migraciones, los archivos de Storage y los permisos. Los tres roles pasaron los controles HTTP y el recorrido de Chrome. La revocación devolvió 403 y la restitución de acceso, 200. Se comprobó el original y se retiraron los recursos temporales. [Acta de operación y restauración](../work/entrega-local-2026-12-02.md).
+
+Los documentos académicos del repositorio principal se consultan en la [carpeta de Fase 3](<../../Evidencias CAPSTONE/Fase 3>). El [acta de entrega del 2 de diciembre](../work/entrega-local-2026-12-02.md) identifica la versión, el contenido y los resultados del paquete que se comprobó en el Lenovo.
+
+### Cómo ensayar la entrega
+
+1. Desde el principal, prepara o inicia la instancia por ruta y consulta su estado con `npm run principal -- status`. Para reproducir un paquete fechado en otra carpeta, verifica su manifiesto y usa su perfil independiente. La primera instalación puede necesitar descargar dependencias e imágenes. [Arranque y comprobaciones](../guides/desarrollo-local.md).
+2. Abre tres sesiones de navegador con cuentas ficticias distintas. En A1 publica una actividad, cancela un envío y confirma otro. Conserva el número de intento y comprueba que la estudiante lo recupera tras recargar. Abre el mismo intento y su avance desde la sesión del profesor. Desde administración comprueba los permisos y la auditoría. [Guion completo](../guides/demo-canonica-local.md).
+3. Para cada ensayo anota versión, perfil, rol, paso, resultado esperado y observado. Al mostrar una ayuda, registra si corresponde a TEST, a una respuesta Azure guardada o a una nueva consulta Azure. Para una respuesta nueva deben constar fuente, recibo y gasto dentro del tope. Un ensayo del agente documenta comportamiento técnico. La pertinencia de la pista, la comprensión por usuarios y la aceptación CAPSTONE corresponden a las personas evaluadoras.
+4. Para mostrar la historia del principal, usa `npm run principal -- read` después del primer recorrido con `check`. Los ensayos de reconstrucción se ejecutaron en SUBMIT del laboratorio. La restauración de sus respaldos utiliza RECOVERY en la copia propietaria y registra si la sesión recuperó sus permisos, el intento y la fuente citada. [Procedimiento de recuperación](../guides/rollback-y-restauracion-local.md).
+5. Entrega el manifiesto, las instrucciones de arranque, el guion y los resultados de la versión elegida. Guarda las copias de Auth, la BD y Storage con acceso restringido. Si falla el portátil, presenta la evidencia fechada como ejecución anterior.
+
+<details>
+<summary>Plan histórico de producción anterior al acuerdo del 02/12/2026</summary>
+
+El texto siguiente conserva la planificación original para trazar el cambio de alcance. Los criterios vigentes para la entrega local figuran arriba.
 
 Lee el [índice del plan](README.md), [AGENTS.md](../../AGENTS.md), [arquitectura](../../specs/05-arquitectura.md), [operación](../../specs/11-operacion-y-despliegue.md), [calidad](../../specs/10-calidad-y-pruebas.md), [entrega CAPSTONE](../../specs/12-plan-de-entrega.md) y la [guía del agente para operación](../agent/11-operacion-y-entrega.md). La fase anterior es [IMP-07](07-calidad-integral.md).
 
@@ -8,7 +93,7 @@ Lee el [índice del plan](README.md), [AGENTS.md](../../AGENTS.md), [arquitectur
 
 Entregar un candidato identificable que otra persona del equipo pueda levantar, comprobar y demostrar con instrucciones completas. El paquete distingue código desplegable, servicios realmente desplegados, pruebas aprobadas y aceptación humana. Contiene los manuales de los tres roles, operación y recuperación, demo ficticia canónica, evidencias y limitaciones.
 
-La demo usa la arquitectura AD-ARQ-001: Next.js en Vercel, API y trabajos NestJS en Azure Container Apps, Supabase Auth/PostgreSQL/Storage/RLS/pgvector y Vercel Sandbox. Azure OpenAI conserva AD-IA-001; Docker es el adaptador local del ejecutor. Ninguna actividad de esta fase sustituye proveedores o convierte Next.js en una segunda API de dominio.
+En el Lenovo, la web Next.js y la API NestJS usan los servicios locales de Supabase y el ejecutor Docker. AD-ARQ-001 y AD-IA-001 documentan los destinos previstos para la etapa de producción. [Arquitectura del proyecto](../../specs/05-arquitectura.md).
 
 ## Entradas y preparación temprana
 
@@ -138,3 +223,5 @@ Skills a seleccionar solo durante la tarea pertinente: `vercel:env-vars`, `verce
 ## Prompt para encargar un incremento
 
 > Trabaja únicamente el siguiente incremento pendiente de IMP-08 en docs/plan/08-entrega-y-operacion.md. Lee AGENTS.md, identifica el candidato real y consulta el informe de IMP-07. Completa el resultado acotado y sus artefactos usando los comandos y rutas existentes; prueba reproducción y recuperación donde corresponda. Conserva AD-ARQ-001, AD-IA-001, las cantidades de demo y datos ficticios. Verifica autorizaciones vigentes para cada efecto externo y no pidas nuevamente una ya concedida; prepara una propuesta concreta si falta una decisión necesaria. No despliegues solo por preparar documentación. Reporta versión, cambios, comandos realmente ejecutados, resultados, estado de despliegue, revisión humana pendiente y siguiente trabajo, sin inventar mediciones ni aceptación.
+
+</details>

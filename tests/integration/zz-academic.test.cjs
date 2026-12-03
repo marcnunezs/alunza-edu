@@ -1,4 +1,4 @@
-const { assertLaboratoryTestState } = require('../laboratory-test-state.cjs');
+const { assertIntegrationTestState } = require('../laboratory-test-state.cjs');
 /* eslint @typescript-eslint/no-require-imports: "off" */
 const { randomUUID, createHash } = require('node:crypto');
 const { performance } = require('node:perf_hooks');
@@ -122,12 +122,9 @@ async function makeActivity(
 }
 beforeAll(async () => {
   state = JSON.parse(readFileSync(process.env.ALUNZA_TEST_STATE, 'utf8'));
-  assertLaboratoryTestState(state);
+  assertIntegrationTestState(state);
   base = process.env.ALUNZA_TEST_API_URL;
-  if (
-    state.projectId !== 'alunza-edu-laboratorio-test' ||
-    base !== 'http://127.0.0.1:4300'
-  )
+  if (base !== 'http://127.0.0.1:4300')
     throw new Error('Solo entorno aislado académico.');
   pool = new pg.Pool({ connectionString: state.migrationUrl, max: 3 });
   const { seedAcademic } = await import('../../scripts/academic-fixture.mjs');

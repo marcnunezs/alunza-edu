@@ -379,6 +379,27 @@ test('Engine capsule configuration retains explicit isolation and lifecycle cont
   expect(() => engine.capsuleConfiguration('mutable:tag', {})).toThrow();
 });
 
+test('the optional Desktop parent keeps the internal limits and rejects other cgroups', () => {
+  const image = 'sha256:' + 'a'.repeat(64);
+  const parent = '/alunza-edu-local/12345678-abcd-4abc-8def-123456789abc';
+  const config = engine.capsuleConfiguration(
+    image,
+    {},
+    undefined,
+    undefined,
+    parent,
+  );
+  expect(config.HostConfig).toMatchObject({
+    CgroupParent: parent,
+    Memory: 134217728,
+    NanoCpus: 1000000000,
+    NetworkMode: 'none',
+  });
+  expect(() =>
+    engine.capsuleConfiguration(image, {}, undefined, undefined, '/docker'),
+  ).toThrow();
+});
+
 test('Cleanup requires an accepted delete and an explicit 404 absence observation', async () => {
   for (const [removed, observed, expected] of [
     [204, 404, true],

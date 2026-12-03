@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "environment": "preproduction",
+  "admissionsEnabled": false,
+  "candidate": {
+    "runnerVersion": "imp-03-quickjs.13",
+    "capsuleImageId": "sha256:1f12d0fb7fb18f6e2668669b3b5da37be47fcc71120f7579dbe32155ad5846b0",
+    "runnerSourceDigest": "4782224f79163235b3f554b140b2ca40750b51b42dc61695964f7fca3f788fa3",
+    "kitManifestSha256": "431241339773326e5df1f66614e5dad709c471cd9d2abe87b9e27f3a1cf020d8",
+    "guestSha256": "dc4ceadd3ed793933c835482ab86ddf8b6a763cf4b336eea2c4fd7977c914ded",
+    "apiSourceDigest": "0433308701c1b501b6c7c7e6bbe63de7e080864cb7dc40b687ce72c74b96565c",
+    "brokerSha256": "9d6b71d6ad75f50b43faaa538c786b132dd35ada49be10c869d3a6d00c168a17"
+  },
+  "guest": {
+    "freshVmPerAdmission": true,
+    "vcpus": 1,
+    "memoryMiB": 2048,
+    "studentGroupMemoryMiB": 128,
+    "swapBytes": 0,
+    "totalExecutionMs": 3000,
+    "combinedOutputBytes": 65536,
+    "network": false
+  },
+  "lifecycle": {
+    "normalMs": 30000,
+    "cleanupMs": 40000,
+    "externalTtlMs": 60000,
+    "privateAuthenticatedTransport": true,
+    "recoveryBeforeDispatch": true,
+    "replayWithoutRedispatch": true,
+    "releaseSlotOnlyAfterRetirementProof": true
+  },
+  "measurement": {
+    "origin": "CL",
+    "samplesPerModePerProfile": 50,
+    "concurrency": 4,
+    "includeColdAndWarm": true,
+    "includeQueueAndCleanup": true,
+    "targetP95MsExclusive": 5000
+  },
+  "target": null
+}

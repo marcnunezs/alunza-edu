@@ -35,6 +35,26 @@ const inventory = Object.freeze(
 );
 const fullCaseIds = Object.freeze(inventory.flatMap(({ cases }) => cases));
 const fullSpecs = Object.freeze(inventory.map(({ spec }) => spec));
+const localRoleNames = Object.freeze([
+  'foundation',
+  'identity',
+  'academic',
+  'practice',
+  'submissions',
+  'materials',
+  'help',
+  'progress',
+  'governance-phase',
+]);
+const localRoleInventory = inventory.filter(({ name }) =>
+  localRoleNames.includes(name),
+);
+const localRoleCases = Object.freeze(
+  localRoleInventory.flatMap(({ cases }) => cases),
+);
+const localRoleSpecs = Object.freeze(
+  localRoleInventory.map(({ spec }) => spec),
+);
 const aliases = Object.freeze({
   rules: 'signal-rules',
   phase: 'progress-phase',
@@ -45,6 +65,7 @@ const aliases = Object.freeze({
 function casesForSuite(suite) {
   if (suite === 'full') return fullCaseIds;
   if (suite === 'phase-context') return contextCaseIds;
+  if (suite === 'local-roles') return localRoleCases;
   const entry = inventory.find(
     ({ name }) => name === (aliases[suite] ?? suite),
   );
@@ -54,6 +75,7 @@ function casesForSuite(suite) {
 function specsForSuite(suite) {
   if (suite === 'full') return fullSpecs;
   if (suite === 'phase-context') return contextSpecs;
+  if (suite === 'local-roles') return localRoleSpecs;
   const entry = inventory.find(
     ({ name }) => name === (aliases[suite] ?? suite),
   );

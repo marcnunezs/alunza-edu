@@ -364,6 +364,9 @@ export class EvaluationCalibrationWorker
       const artifact = calibrateHelpEvidenceFromReceipts(
         {
           version: 'help-measurement-1',
+          ...(stored.manifest.calibrationProtocol && {
+            calibrationProtocol: stored.manifest.calibrationProtocol,
+          }),
           origin: stored.manifest.provider,
           runId,
           binding,
@@ -372,6 +375,9 @@ export class EvaluationCalibrationWorker
             id: item.metadata.caseId,
             groupId: item.metadata.groupId,
             split: item.metadata.split,
+            ...(item.metadata.repetition && {
+              repetition: item.metadata.repetition,
+            }),
             expected: item.metadata.expected,
             relevantChunkIds: item.relevantChunkIds,
             candidates: item.candidates,
@@ -386,6 +392,7 @@ export class EvaluationCalibrationWorker
           corpus: stored.corpus,
           observations: stored.observations,
           receipts: stored.receipts,
+          calibrationProtocol: stored.manifest.calibrationProtocol,
         },
       );
       await this.checkpoint(() =>

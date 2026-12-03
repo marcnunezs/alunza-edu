@@ -23,9 +23,12 @@ import {
 
 const npm = process.env.npm_execpath;
 if (!npm) throw new Error('Ejecuta npm run test:e2e desde la raíz Git.');
-const { parseE2eArguments } = phaseContext;
+const { parseE2eArguments, assertE2eProfile } = phaseContext;
 const { casesForSuite } = inventory;
 const { suite, diagnostics } = parseE2eArguments(process.argv.slice(2));
+assertE2eProfile(suite, process.env.ALUNZA_TEST_PROFILE);
+const localRolesOnly = suite === 'local-roles';
+const fullLocalVerification = suite === 'full' && testContext.localVerification;
 const materialsOnly = suite === 'materials';
 const helpOnly = suite === 'help';
 const progressOnly = suite === 'progress';
@@ -42,15 +45,16 @@ const auditExportOnly = suite === 'audit-export';
 const governancePhaseOnly = suite === 'governance-phase';
 const focused = suite !== 'full';
 const reportName = focused ? `e2e-${suite}` : 'e2e';
-const reportIncrement =
-  governancePhaseOnly ||
-  auditExportOnly ||
-  auditOnly ||
-  bankOnly ||
-  governanceOnly ||
-  studentDetailOnly ||
-  signalReviewOnly ||
-  phaseContextOnly
+const reportIncrement = localRolesOnly
+  ? 'imp-00-05'
+  : governancePhaseOnly ||
+      auditExportOnly ||
+      auditOnly ||
+      bankOnly ||
+      governanceOnly ||
+      studentDetailOnly ||
+      signalReviewOnly ||
+      phaseContextOnly
     ? 'imp-06'
     : progressOnly || rulesOnly || dashboardOnly || phaseOnly
       ? 'imp-05'
@@ -66,21 +70,23 @@ const resultPath = join(
 const evidenceDirectory = join(
   root,
   '.local/evidence',
-  phaseContextOnly
-    ? 'imp-06-closure'
-    : governancePhaseOnly ||
-        bankOnly ||
-        governanceOnly ||
-        studentDetailOnly ||
-        signalReviewOnly ||
-        auditOnly ||
-        auditExportOnly
-      ? 'imp-06'
-      : progressOnly || rulesOnly || dashboardOnly || phaseOnly
-        ? 'imp-05'
-        : focused
-          ? 'imp-04'
-          : 'imp-00-05',
+  localRolesOnly
+    ? 'local-roles'
+    : phaseContextOnly
+      ? 'imp-06-closure'
+      : governancePhaseOnly ||
+          bankOnly ||
+          governanceOnly ||
+          studentDetailOnly ||
+          signalReviewOnly ||
+          auditOnly ||
+          auditExportOnly
+        ? 'imp-06'
+        : progressOnly || rulesOnly || dashboardOnly || phaseOnly
+          ? 'imp-05'
+          : focused
+            ? 'imp-04'
+            : 'imp-00-05',
 );
 let privateValues = [];
 let governanceCandidateBefore;
@@ -92,13 +98,18 @@ function sanitized(text) {
 }
 
 async function normalizeGovernanceReport(result) {
-  const after = await captureSignalCandidate('governance-phase-e2e-after');
+  const after = await captureSignalCandidate(`${suite}-e2e-after`);
   return {
     ...result,
     schemaVersion: 1,
-    increment: 'IMP-06.07',
+    increment: localRolesOnly ? 'LOCAL-ROLES' : 'IMP-06.07',
     evidenceSurface: 'e2e',
-    environment: 'LAB TEST',
+    environment: testContext.localVerification
+      ? 'LOCAL VERIFICATION'
+      : 'LAB TEST',
+    ...(testContext.localVerification
+      ? { testProfile: 'local-verification', projectId: testContext.projectId }
+      : {}),
     sourceDigestBefore: governanceCandidateBefore?.sourceDigest ?? null,
     sourceDigestAfter: after.sourceDigest,
     startedAt: governanceStartedAt ?? null,
@@ -118,10 +129,10 @@ async function normalizeGovernanceReport(result) {
 }
 
 async function execute({ ctx, state }) {
-  if (governancePhaseOnly) {
+  if (governancePhaseOnly || localRolesOnly || fullLocalVerification) {
     governanceStartedAt = new Date().toISOString();
     governanceCandidateBefore = await captureSignalCandidate(
-      'governance-phase-e2e-before',
+      `${suite}-e2e-before`,
     );
   }
   await seedAcademic(state);
@@ -255,12 +266,26 @@ async function execute({ ctx, state }) {
       },
     );
     let result = JSON.parse(await readFile(resultPath, 'utf8'));
-    if (governancePhaseOnly) {
+    if (fullLocalVerification) {
+      const after = await captureSignalCandidate(`${suite}-e2e-after`);
+      result.sourceDigestBefore = governanceCandidateBefore.sourceDigest;
+      result.sourceDigestAfter = after.sourceDigest;
+      if (result.sourceDigestBefore !== result.sourceDigestAfter) {
+        await report(
+          reportName,
+          { ...result, status: 'failed' },
+          reportIncrement,
+        );
+        throw new Error('Las fuentes cambiaron durante Cypress local.');
+      }
+      await report(reportName, result, reportIncrement);
+    }
+    if (governancePhaseOnly || localRolesOnly) {
       result = await normalizeGovernanceReport(result);
-      await report(reportName, result, 'imp-06');
+      await report(reportName, result, reportIncrement);
       if (result.sourceDigestBefore !== result.sourceDigestAfter)
         throw new Error(
-          'Las fuentes cambiaron durante la aceptación funcional .07.',
+          `Las fuentes cambiaron durante la verificación ${suite}.`,
         );
     }
     const requiredCases = casesForSuite(suite);
@@ -304,52 +329,56 @@ async function execute({ ctx, state }) {
         generationAndVerification: 'explicit-test-doubles',
         azureRemote: 'not-tested',
       },
-      governancePhaseOnly ||
-        bankOnly ||
-        auditExportOnly ||
-        auditOnly ||
-        governanceOnly ||
-        studentDetailOnly ||
-        signalReviewOnly ||
-        phaseContextOnly
-        ? 'imp-06'
-        : progressOnly || rulesOnly || dashboardOnly || phaseOnly
-          ? 'imp-05'
-          : 'imp-04',
+      localRolesOnly
+        ? 'imp-00-05'
+        : governancePhaseOnly ||
+            bankOnly ||
+            auditExportOnly ||
+            auditOnly ||
+            governanceOnly ||
+            studentDetailOnly ||
+            signalReviewOnly ||
+            phaseContextOnly
+          ? 'imp-06'
+          : progressOnly || rulesOnly || dashboardOnly || phaseOnly
+            ? 'imp-05'
+            : 'imp-04',
     );
     await mkdir(evidenceDirectory, { recursive: true });
     await writeFile(
       join(
         evidenceDirectory,
-        governancePhaseOnly
-          ? 'cypress-governance-phase.log'
-          : phaseContextOnly
-            ? 'cypress-phase-context.log'
-            : auditExportOnly
-              ? 'cypress-audit-export.log'
-              : auditOnly
-                ? 'cypress-audit.log'
-                : signalReviewOnly
-                  ? 'cypress-signal-review.log'
-                  : studentDetailOnly
-                    ? 'cypress-student-detail.log'
-                    : governanceOnly
-                      ? 'cypress-bank-governance.log'
-                      : bankOnly
-                        ? 'cypress-bank.log'
-                        : phaseOnly
-                          ? 'cypress-phase.log'
-                          : dashboardOnly
-                            ? 'cypress-dashboard.log'
-                            : rulesOnly
-                              ? 'cypress-rules.log'
-                              : progressOnly
-                                ? 'cypress-progress.log'
-                                : helpOnly
-                                  ? 'cypress-help.log'
-                                  : materialsOnly
-                                    ? 'cypress-materials.log'
-                                    : 'cypress.log',
+        localRolesOnly
+          ? 'cypress-local-roles.log'
+          : governancePhaseOnly
+            ? 'cypress-governance-phase.log'
+            : phaseContextOnly
+              ? 'cypress-phase-context.log'
+              : auditExportOnly
+                ? 'cypress-audit-export.log'
+                : auditOnly
+                  ? 'cypress-audit.log'
+                  : signalReviewOnly
+                    ? 'cypress-signal-review.log'
+                    : studentDetailOnly
+                      ? 'cypress-student-detail.log'
+                      : governanceOnly
+                        ? 'cypress-bank-governance.log'
+                        : bankOnly
+                          ? 'cypress-bank.log'
+                          : phaseOnly
+                            ? 'cypress-phase.log'
+                            : dashboardOnly
+                              ? 'cypress-dashboard.log'
+                              : rulesOnly
+                                ? 'cypress-rules.log'
+                                : progressOnly
+                                  ? 'cypress-progress.log'
+                                  : helpOnly
+                                    ? 'cypress-help.log'
+                                    : materialsOnly
+                                      ? 'cypress-materials.log'
+                                      : 'cypress.log',
       ),
       sanitized(cypressOutput.stdout + cypressOutput.stderr),
       { mode: 0o600 },
@@ -438,41 +467,43 @@ try {
       reportIncrement,
     );
   await mkdir(evidenceDirectory, { recursive: true });
-  if (governancePhaseOnly && previous?.tests)
+  if ((governancePhaseOnly || localRolesOnly) && previous?.tests)
     await report(
       reportName,
       { ...(await normalizeGovernanceReport(previous)), status: 'failed' },
-      'imp-06',
+      reportIncrement,
     );
-  const errorName = governancePhaseOnly
-    ? 'e2e-governance-phase-error.log'
-    : phaseContextOnly
-      ? 'e2e-phase-context-error.log'
-      : auditExportOnly
-        ? 'e2e-audit-export-error.log'
-        : auditOnly
-          ? 'e2e-audit-error.log'
-          : signalReviewOnly
-            ? 'e2e-signal-review-error.log'
-            : studentDetailOnly
-              ? 'e2e-student-detail-error.log'
-              : governanceOnly
-                ? 'e2e-bank-governance-error.log'
-                : bankOnly
-                  ? 'e2e-bank-error.log'
-                  : phaseOnly
-                    ? 'e2e-phase-error.log'
-                    : dashboardOnly
-                      ? 'e2e-dashboard-error.log'
-                      : rulesOnly
-                        ? 'e2e-rules-error.log'
-                        : progressOnly
-                          ? 'e2e-progress-error.log'
-                          : helpOnly
-                            ? 'e2e-help-error.log'
-                            : materialsOnly
-                              ? 'e2e-materials-error.log'
-                              : 'e2e-error.log';
+  const errorName = localRolesOnly
+    ? 'e2e-local-roles-error.log'
+    : governancePhaseOnly
+      ? 'e2e-governance-phase-error.log'
+      : phaseContextOnly
+        ? 'e2e-phase-context-error.log'
+        : auditExportOnly
+          ? 'e2e-audit-export-error.log'
+          : auditOnly
+            ? 'e2e-audit-error.log'
+            : signalReviewOnly
+              ? 'e2e-signal-review-error.log'
+              : studentDetailOnly
+                ? 'e2e-student-detail-error.log'
+                : governanceOnly
+                  ? 'e2e-bank-governance-error.log'
+                  : bankOnly
+                    ? 'e2e-bank-error.log'
+                    : phaseOnly
+                      ? 'e2e-phase-error.log'
+                      : dashboardOnly
+                        ? 'e2e-dashboard-error.log'
+                        : rulesOnly
+                          ? 'e2e-rules-error.log'
+                          : progressOnly
+                            ? 'e2e-progress-error.log'
+                            : helpOnly
+                              ? 'e2e-help-error.log'
+                              : materialsOnly
+                                ? 'e2e-materials-error.log'
+                                : 'e2e-error.log';
   await writeFile(
     join(evidenceDirectory, errorName),
     sanitized(error.output ?? error.message),

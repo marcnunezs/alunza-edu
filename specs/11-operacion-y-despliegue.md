@@ -1,5 +1,7 @@
 # Operación y despliegue
 
+**Operación vigente del 02/12/2026.** La entrega del instituto funciona en el Lenovo. El arranque, la conservación de los datos y la recuperación se rigen por la [guía de operación local](../docs/guides/operacion-demo-local.md). Los destinos y presupuestos de publicación que siguen corresponden al diseño histórico. [Alcance aprobado](00-fuentes-y-decisiones.md).
+
 Fecha: 2026-09-10. **Documentado:** destinos de despliegue, herramientas locales, observabilidad, presupuesto y demo. **Propuesta técnica:** configuración, pipelines y procedimientos concretos. Fuentes: F01 RNF-POR, RNF-MAN, ORG y AD-ARQ-001; F02 y F06 del [inventario](00-fuentes-y-decisiones.md).
 
 ## Estado y entornos

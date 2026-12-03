@@ -7,6 +7,7 @@ const { identityTasks } = require('./tests/identity-fixture.cjs');
 const { helpFaultTasks } = require('./tests/help-fault-controls.cjs');
 const {
   suites,
+  assertE2eProfile,
   contextSpecs,
   inspectContextCoverage,
 } = require('./scripts/phase-context.cjs');
@@ -21,6 +22,12 @@ const {
 
 const suite = process.env.ALUNZA_E2E_SUITE ?? 'full';
 if (!suites.includes(suite)) throw new Error('ALUNZA_E2E_SUITE no admitida.');
+assertE2eProfile(suite, process.env.ALUNZA_TEST_PROFILE);
+const localRolesOnly = suite === 'local-roles';
+const expectedProjectId =
+  process.env.ALUNZA_TEST_PROFILE === 'local-verification'
+    ? 'alunza-edu-laboratorio-verification'
+    : 'alunza-edu-laboratorio-test';
 const phaseContext = suite === 'phase-context';
 const governancePhaseOnly = suite === 'governance-phase';
 const phaseDiagnostics = process.env.ALUNZA_TEST_DASHBOARD_TIMINGS === '1';
@@ -43,24 +50,28 @@ const specPattern =
     ? 'tests/e2e/*.cy.ts'
     : phaseContext
       ? contextSpecs
-      : specsForSuite(suite)[0];
+      : localRolesOnly
+        ? specsForSuite(suite)
+        : specsForSuite(suite)[0];
 const reportDirectory = resolve(
   __dirname,
   '.local/reports',
-  governancePhaseOnly ||
-    phaseContext ||
-    auditExportOnly ||
-    auditOnly ||
-    bankOnly ||
-    governanceOnly ||
-    studentDetailOnly ||
-    signalReviewOnly
-    ? 'imp-06'
-    : progressOnly || rulesOnly || dashboardOnly || phaseOnly
-      ? 'imp-05'
-      : materialsOnly || helpOnly
-        ? 'imp-04'
-        : 'imp-01',
+  localRolesOnly
+    ? 'imp-00-05'
+    : governancePhaseOnly ||
+        phaseContext ||
+        auditExportOnly ||
+        auditOnly ||
+        bankOnly ||
+        governanceOnly ||
+        studentDetailOnly ||
+        signalReviewOnly
+      ? 'imp-06'
+      : progressOnly || rulesOnly || dashboardOnly || phaseOnly
+        ? 'imp-05'
+        : materialsOnly || helpOnly
+          ? 'imp-04'
+          : 'imp-01',
 );
 const reportName = suite === 'full' ? 'e2e.json' : `e2e-${suite}.json`;
 const requiredCases = casesForSuite(suite);
@@ -68,14 +79,15 @@ const requiredCases = casesForSuite(suite);
 module.exports = defineConfig({
   video: false,
   screenshotOnRunFailure: false,
-  screenshotsFolder:
-    governancePhaseOnly ||
-    bankOnly ||
-    governanceOnly ||
-    studentDetailOnly ||
-    signalReviewOnly ||
-    auditOnly ||
-    auditExportOnly
+  screenshotsFolder: localRolesOnly
+    ? '.local/evidence/local-roles/screenshots'
+    : governancePhaseOnly ||
+        bankOnly ||
+        governanceOnly ||
+        studentDetailOnly ||
+        signalReviewOnly ||
+        auditOnly ||
+        auditExportOnly
       ? '.local/evidence/imp-06/screenshots'
       : '.local/evidence/imp-05/screenshots',
   downloadsFolder: '.local/evidence/cypress-downloads',
@@ -115,7 +127,7 @@ module.exports = defineConfig({
       const controlKey = process.env.ALUNZA_E2E_CONTROL_KEY;
       assertLaboratoryTestState(state);
       if (
-        state.projectId !== 'alunza-edu-laboratorio-test' ||
+        state.projectId !== expectedProjectId ||
         state.authUrl !== 'http://127.0.0.1:18421' ||
         apiBaseUrl !== 'http://127.0.0.1:4300' ||
         config.baseUrl !== 'http://127.0.0.1:3300' ||
@@ -829,7 +841,7 @@ module.exports = defineConfig({
         });
         const scopeComplete =
           inventoryCoverage.complete &&
-          (!(governancePhaseOnly || suite === 'full') ||
+          (!(governancePhaseOnly || localRolesOnly || suite === 'full') ||
             Object.keys(phaseSizes).every(
               (size) => governancePhaseScreenshots.get(size)?.passed === true,
             )) &&
@@ -882,36 +894,45 @@ module.exports = defineConfig({
             ));
         const report = {
           schemaVersion: 1,
-          increment: governancePhaseOnly
-            ? 'IMP-06.07'
-            : phaseContext
-              ? 'IMP-06.04-closure'
-              : auditExportOnly
-                ? 'IMP-06.06'
-                : auditOnly
-                  ? 'IMP-06.05'
-                  : signalReviewOnly
-                    ? 'IMP-06.04'
-                    : studentDetailOnly
-                      ? 'IMP-06.03'
-                      : governanceOnly
-                        ? 'IMP-06.02'
-                        : bankOnly
-                          ? 'IMP-06.01'
-                          : phaseOnly
-                            ? 'IMP-05.08'
-                            : dashboardOnly
-                              ? 'IMP-05.07'
-                              : rulesOnly
-                                ? 'IMP-05.06'
-                                : progressOnly
-                                  ? 'IMP-05.01â€“05.02'
-                                  : helpOnly
-                                    ? 'IMP-04.04â€“04.07'
-                                    : materialsOnly
-                                      ? 'IMP-04.01â€“04.03'
-                                      : 'IMP-01–IMP-06.07',
+          increment: localRolesOnly
+            ? 'LOCAL-ROLES'
+            : governancePhaseOnly
+              ? 'IMP-06.07'
+              : phaseContext
+                ? 'IMP-06.04-closure'
+                : auditExportOnly
+                  ? 'IMP-06.06'
+                  : auditOnly
+                    ? 'IMP-06.05'
+                    : signalReviewOnly
+                      ? 'IMP-06.04'
+                      : studentDetailOnly
+                        ? 'IMP-06.03'
+                        : governanceOnly
+                          ? 'IMP-06.02'
+                          : bankOnly
+                            ? 'IMP-06.01'
+                            : phaseOnly
+                              ? 'IMP-05.08'
+                              : dashboardOnly
+                                ? 'IMP-05.07'
+                                : rulesOnly
+                                  ? 'IMP-05.06'
+                                  : progressOnly
+                                    ? 'IMP-05.01â€“05.02'
+                                    : helpOnly
+                                      ? 'IMP-04.04â€“04.07'
+                                      : materialsOnly
+                                        ? 'IMP-04.01â€“04.03'
+                                        : 'IMP-01–IMP-06.07',
           suite,
+          ...(process.env.ALUNZA_TEST_PROFILE === 'local-verification'
+            ? {
+                environment: 'LOCAL VERIFICATION',
+                testProfile: 'local-verification',
+                projectId: expectedProjectId,
+              }
+            : {}),
           inventoryCoverage,
           ...(phaseContext
             ? { diagnostics: phaseDiagnostics, contextCoverage }

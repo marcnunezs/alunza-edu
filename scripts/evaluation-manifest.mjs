@@ -9,14 +9,23 @@ import {
 import {
   TOKENIZER_VERSION,
   HELP_QUERY_VERSION,
+  HELP_GENERATION_REQUEST_POLICY_VERSION,
   evaluationProviderFingerprint,
 } from '@alunza/ai';
 import { root, run } from './local.mjs';
-import { evaluationTarget, testTarget } from './local-target.mjs';
+import { evaluationTarget, localAiTarget } from './local-target.mjs';
+import { integrationTarget } from './integration-target.mjs';
+import { localAiCorrectedCode } from './local-ai-cases.mjs';
 import { sha256, EvaluationError } from './evaluation-client.mjs';
 
 const nullable = (schema) => schema.nullable();
 const label = z.string().min(1).max(200);
+export function evaluationTargetFor(plan) {
+  if (plan.environment === 'TEST') return integrationTarget;
+  return plan.destination.projectId === localAiTarget.projectId
+    ? localAiTarget
+    : evaluationTarget;
+}
 const budgets = z.strictObject({
   global: evaluationBudgetSchema,
   INGESTION: evaluationBudgetSchema,
@@ -48,6 +57,10 @@ export const evaluationPlanSchema = z
       }),
     ),
     priceVersion: nullable(label),
+    calibrationProtocol: z.literal('five-per-training-example-1').optional(),
+    generationRequestPolicyVersion: z
+      .literal(HELP_GENERATION_REQUEST_POLICY_VERSION)
+      .optional(),
     budgets: nullable(budgets),
     profiles: nullable(
       z.strictObject({
@@ -67,18 +80,32 @@ export const evaluationPlanSchema = z
       }),
     ),
     latency: z.strictObject({
-      serialAttempts: z.literal(25),
-      concurrentAttempts: z.literal(25),
+      serialAttempts: z.literal([0, 25]),
+      concurrentAttempts: z.literal([0, 25]),
       concurrency: z.literal(4),
       helpsPerAttempt: z.literal(4),
     }),
   })
   .superRefine((value, ctx) => {
-    const target = value.environment === 'TEST' ? testTarget : evaluationTarget;
+    const target = evaluationTargetFor(value);
+    if (
+      (value.latency.serialAttempts === 0 ||
+        value.latency.concurrentAttempts === 0) &&
+      (target !== localAiTarget ||
+        value.latency.serialAttempts + value.latency.concurrentAttempts !==
+          25 ||
+        value.budgets?.EVALUATION.maxCalls !== 300)
+    )
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'A single delivery profile requires exactly 300 evaluation calls.',
+      });
     if (
       value.destination.apiOrigin !== target.apiUrl ||
       value.destination.authOrigin !== target.authUrl ||
-      value.destination.operationsOrigin !== 'http://127.0.0.1:4401' ||
+      value.destination.operationsOrigin !==
+        `http://127.0.0.1:${target.operationsPort ?? 4401}` ||
       value.destination.projectId !== target.projectId
     )
       ctx.addIssue({
@@ -167,6 +194,9 @@ export function preparationFingerprint(plan) {
       tokenizerVersion: plan.tokenizerVersion,
       queryVersion: plan.queryVersion,
       latency: plan.latency,
+      ...(plan.calibrationProtocol && {
+        calibrationProtocol: plan.calibrationProtocol,
+      }),
     }),
   );
 }
@@ -247,6 +277,12 @@ export async function assertEvaluationReady(
     environmentHash: sha256(JSON.stringify(plan.destination)),
     corpusHash: prepared.corpusHash,
     priceVersion: plan.priceVersion,
+    ...(plan.calibrationProtocol && {
+      calibrationProtocol: plan.calibrationProtocol,
+    }),
+    ...(plan.generationRequestPolicyVersion && {
+      generationRequestPolicyVersion: plan.generationRequestPolicyVersion,
+    }),
     approvedBy: plan.authorization.approvedBy,
     approvalReference: plan.authorization.reference,
     expiresAt: plan.authorization.expiresAt,
@@ -260,6 +296,18 @@ export async function assertEvaluationReady(
     profiles: plan.profiles,
     materials: prepared.materials.map(({ binding }) => binding),
     cases: prepared.cases.map(({ binding }) => binding),
+    ...(plan.destination.projectId === localAiTarget.projectId
+      ? {
+          fixtureContinuation: {
+            sourceBindingId: prepared.cases.find(
+              (entry) => entry.name === 'functional',
+            )?.binding.id,
+            correctedCodeHash: sha256(localAiCorrectedCode),
+            maxAttempts: 1,
+            maxOperationsPerAttempt: 1,
+          },
+        }
+      : {}),
   });
   return { plan, manifest };
 }

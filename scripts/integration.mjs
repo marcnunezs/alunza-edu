@@ -1,5 +1,6 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
 import { createClient } from '@supabase/supabase-js';
@@ -15,6 +16,7 @@ import {
 } from './identity-fault-fixture.mjs';
 import { root, run, cli, redactDiagnostics, applicationUrl } from './local.mjs';
 import { runDockerPreparedConcurrency } from '../tests/integration/docker-prepared-sql.mjs';
+import { captureSignalCandidate } from './signals-candidate.mjs';
 import {
   withTestEnvironment,
   testApi,
@@ -48,7 +50,18 @@ async function waitForDatabase(state) {
 }
 
 async function main({ ctx, state }) {
+  checks.projectId = ctx.projectId;
+  checks.testProfile = ctx.localVerification ? 'local-verification' : 'test';
+  if (ctx.localVerification) {
+    const before = await captureSignalCandidate('local-integration-before');
+    checks.sourceDigestBefore = before.sourceDigest;
+  }
   const databaseContainer = `supabase_db_${ctx.projectId}`;
+  const httpResultsPath = join(
+    root,
+    '.local',
+    `integration-${randomUUID()}.json`,
+  );
   const api = testApi(ctx, state);
   let dbStopped = false;
   let faultsInstalled = false;
@@ -68,18 +81,79 @@ async function main({ ctx, state }) {
         '--config',
         'tests/jest.integration.cjs',
         '--runInBand',
+        '--json',
+        '--outputFile',
+        httpResultsPath,
       ],
       {
         env: { ALUNZA_TEST_STATE: ctx.statePath, ALUNZA_TEST_API_URL: baseUrl },
+        allowFailure: true,
       },
     );
-    console.log(redactDiagnostics(httpTests.stdout + httpTests.stderr));
-    const httpSummary = (httpTests.stdout + httpTests.stderr).match(
-      /^Tests:\s+(\d+) passed,\s+(\d+) total\s*$/m,
+    let inventory = [];
+    try {
+      const result = JSON.parse(await readFile(httpResultsPath, 'utf8'));
+      checks.http = {
+        passed: result.numPassedTests,
+        failed: result.numFailedTests,
+        pending: result.numPendingTests,
+        total: result.numTotalTests,
+      };
+      inventory = result.testResults.flatMap((suite) =>
+        suite.assertionResults.map((test) => ({
+          suite: relative(root, suite.name).replaceAll('\\', '/'),
+          name: test.fullName,
+          status: test.status,
+        })),
+      );
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    } finally {
+      await unlink(httpResultsPath).catch((error) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+    }
+    const httpPassed =
+      httpTests.code === 0 &&
+      inventory.length > 0 &&
+      checks.http?.passed === inventory.length &&
+      checks.http.total === inventory.length;
+    if (httpPassed)
+      console.log(redactDiagnostics(httpTests.stdout + httpTests.stderr));
+    await report(
+      'integration-http-cases',
+      {
+        projectId: ctx.projectId,
+        testProfile: checks.testProfile,
+        sourceDigestBefore: checks.sourceDigestBefore ?? null,
+        status: httpPassed ? 'passed' : 'failed',
+        counts: checks.http ?? null,
+        cases: inventory,
+      },
+      'imp-07',
     );
-    checks.http = httpSummary
-      ? { passed: Number(httpSummary[1]), total: Number(httpSummary[2]) }
+    const sqlTests = await cli(ctx, ['test', 'db'], { allowFailure: true });
+    const sqlOutput = sqlTests.stdout + sqlTests.stderr;
+    const sqlSummary = sqlOutput.match(/Files=(\d+),\s*Tests=(\d+)/);
+    checks.sql = sqlSummary
+      ? {
+          files: Number(sqlSummary[1]),
+          assertions: Number(sqlSummary[2]),
+          status: sqlTests.code === 0 ? 'passed' : 'failed',
+        }
       : null;
+    if (sqlTests.code === 0) console.log(sqlTests.stdout);
+    if (!httpPassed || sqlTests.code !== 0 || !checks.sql) {
+      const error = new Error(
+        'Falló la verificación HTTP o pgTAP del perfil de integración.',
+      );
+      error.output = [
+        error.message,
+        !httpPassed ? httpTests.stdout + httpTests.stderr : '',
+        sqlTests.code !== 0 ? sqlOutput : '',
+      ].join('\n');
+      throw error;
+    }
     await report(
       'recovery',
       await verifyMaterialsRecovery({ ctx, state, api }),
@@ -90,14 +164,6 @@ async function main({ ctx, state }) {
       await verifyHelpRecovery({ ctx, state, api }),
       'imp-04',
     );
-    const sqlTests = await cli(ctx, ['test', 'db']);
-    console.log(sqlTests.stdout);
-    const sqlSummary = (sqlTests.stdout + sqlTests.stderr).match(
-      /Files=(\d+),\s*Tests=(\d+)/,
-    );
-    checks.sql = sqlSummary
-      ? { files: Number(sqlSummary[1]), assertions: Number(sqlSummary[2]) }
-      : null;
     const replicaClients = [
       new pg.Client({ connectionString: state.migrationUrl }),
       new pg.Client({ connectionString: applicationUrl(ctx, state) }),
@@ -213,22 +279,47 @@ async function main({ ctx, state }) {
         return [];
       }
     });
+    const disabledRequests = [
+      ...(httpTests.stdout + httpTests.stderr).matchAll(
+        /HU001_DISABLED_REQUEST=([a-f0-9-]{36})/g,
+      ),
+    ];
+    const denialLogs = requestLogs.filter(
+      (entry) =>
+        entry.requestId === disabledRequests[0]?.[1] &&
+        entry.path === '/api/v1/me' &&
+        entry.method === 'GET' &&
+        entry.status === 403,
+    );
+    const safeLogFields = [
+      'timestamp',
+      'environment',
+      'release',
+      'method',
+      'path',
+      'requestId',
+      'status',
+      'durationMs',
+    ];
     if (
-      !requestLogs.some(
-        (entry) =>
-          entry.path === '/api/v1/me' &&
-          entry.status === 403 &&
-          typeof entry.requestId === 'string',
-      )
+      disabledRequests.length !== 1 ||
+      denialLogs.length !== 1 ||
+      Object.keys(denialLogs[0]).some((field) => !safeLogFields.includes(field))
     )
       throw new Error(
-        'No se encontró el registro seguro del acceso rechazado a una cuenta inactiva.',
+        'No se pudo correlacionar el registro seguro con el rechazo de la cuenta DISABLED.',
       );
     await mkdir(join(root, '.local/evidence'), { recursive: true });
     await writeFile(
       join(root, '.local/evidence/integration-api.log'),
       api.output,
     );
+    if (ctx.localVerification) {
+      const after = await captureSignalCandidate('local-integration-after');
+      checks.sourceDigestAfter = after.sourceDigest;
+      if (checks.sourceDigestBefore !== checks.sourceDigestAfter)
+        throw new Error('Las fuentes cambiaron durante la integración local.');
+    }
     console.log(
       'Integración real, RLS, fallos de BD y recuperación comprobados.',
     );

@@ -7,7 +7,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const pg = require('pg');
 const { createClient } = require('@supabase/supabase-js');
 const { submitTechnicalResultSchema } = require('@alunza/contracts');
-const { assertLaboratoryTestState } = require('../laboratory-test-state.cjs');
+const { assertIntegrationTestState } = require('../laboratory-test-state.cjs');
 const fixture = require('../../fixtures/foundation/identity.json');
 const [admin, teacher, student, foreignAdmin, foreignTeacher] = fixture.users;
 const sessions = new Map();
@@ -207,6 +207,12 @@ async function submit(passed, key = randomUUID()) {
     key,
   );
   expect(result.status).toBe(201);
+  expect(result.data.technicalResult).toMatchObject({
+    diagnosisCode: 'FAILED_TEST',
+    visiblePassed: passed,
+    visibleTotal: 3,
+    hiddenChecksPassed: false,
+  });
   return result.data;
 }
 
@@ -665,7 +671,7 @@ function childWorker() {
 
 beforeAll(async () => {
   const state = JSON.parse(readFileSync(process.env.ALUNZA_TEST_STATE, 'utf8'));
-  assertLaboratoryTestState(state);
+  assertIntegrationTestState(state);
   base = process.env.ALUNZA_TEST_API_URL;
   if (base !== 'http://127.0.0.1:4300')
     throw new Error('Signals require isolated LAB TEST.');
@@ -931,11 +937,50 @@ test('flush anticipado prohíbe DML posterior aun sin cambiar estado y rollback 
 });
 
 test('E17: worker atrasado preserva la mejora intermedia, dos episodios de estancamiento y un episodio de error', async () => {
+  await activate('INACTIVITY');
   await activate('STAGNATION');
   await activate('REPEATED_ERROR');
   const submitted = [];
   for (const passed of [1, 1, 1, 2, 2, 2]) submitted.push(await submit(passed));
   expect(new Set(submitted.map((attempt) => attempt.attemptId)).size).toBe(6);
+  const inactiveLane = await lane('INACTIVITY');
+  const inactivityRuns = await processLane(inactiveLane);
+  expect(await episodes(inactiveLane)).toEqual([]);
+  // Replay the real observations against a controlled seven-day coverage window.
+  // The virtual times never enter a database record or change the host clock.
+  const snapshot = globalThis.structuredClone(inactivityRuns.at(-1).snapshot);
+  const {
+    evaluateSignalBoundary,
+  } = require('../../apps/api/dist/signals/signal-processing.js');
+  const {
+    signalInstantFromMicroseconds,
+    signalMicroseconds,
+  } = require('../../apps/api/dist/signals/signal-time.js');
+  const lastActivity = snapshot.events
+    .filter((event) => event.eligible && event.activityId === ids.activity)
+    .map((event) => signalMicroseconds(event.occurredAt))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    .at(-1);
+  expect(lastActivity).toBeDefined();
+  const threshold = lastActivity + 7n * 86400000000n;
+  const end = signalInstantFromMicroseconds(threshold + 1n);
+  snapshot.snapshot.observedThrough = end;
+  const extend = (coverage) => {
+    if (coverage.status === 'CONTINUOUS')
+      for (const source of coverage.sources) source.through = end;
+  };
+  extend(snapshot.coverage);
+  snapshot.coverageHistory.forEach((entry) => extend(entry.coverage));
+  for (const [delta, expected] of [
+    [-1n, 'NO_MATCH'],
+    [0n, 'MATCH'],
+    [1n, 'MATCH'],
+  ]) {
+    const at = signalInstantFromMicroseconds(threshold + delta);
+    const result = evaluateSignalBoundary(snapshot, { at });
+    expect(result.outcome).toBe(expected);
+    expect(signalMicroseconds(result.evidence.lastAt)).toBe(lastActivity);
+  }
   const stagnantLane = await lane('STAGNATION');
   const repeatedLane = await lane('REPEATED_ERROR');
   const runs = await processLane(stagnantLane);
@@ -1056,6 +1101,14 @@ test('E17: worker atrasado preserva la mejora intermedia, dos episodios de estan
     first_witness_key: stagnant[1].first_witness_key,
     initial_cause: stagnant[1].initial_cause,
   });
+  const reviewPath = `/signals/${changedRule[2].id}/review`;
+  const review = await api(reviewPath, teacher, 'PUT', {});
+  expect(review.status).toBe(200);
+  expect(review.data.reviewedBy).toBe(teacher.id);
+  const replayedReview = await api(reviewPath, teacher, 'PUT', {});
+  expect(replayedReview.status).toBe(200);
+  expect(replayedReview.data.reviewedAt).toBe(review.data.reviewedAt);
+  expect(replayedReview.data.reviewedBy).toBe(review.data.reviewedBy);
   expect(
     (
       await owner.query(

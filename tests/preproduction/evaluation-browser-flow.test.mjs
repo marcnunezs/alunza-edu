@@ -700,6 +700,26 @@ test('the report requires 100 verified unique observations in 25 complete bindin
       belowDocumentaryTarget: true,
       documentaryTargetStatus: 'PASS',
     });
+  const degraded = globalThis.structuredClone(samples);
+  degraded[1].status = 'NO_EVIDENCE';
+  degraded[2].hintLevel = 1;
+  degraded[3].hintLevel = 2;
+  for (const index of [1, 2, 3]) await persist(degraded[index]);
+  for (let index = 7; index < 30; index += 4) {
+    degraded[index].status = 'PROVIDER_UNAVAILABLE';
+    await persist(degraded[index], { actionToVisibleMs: 16000 });
+  }
+  expect((await report(degraded)).profiles[0]).toMatchObject({
+    count: 100,
+    success: 93,
+    fallbacks: 7,
+    browserObservedCount: 100,
+    browserCampaignComplete: true,
+    browserP95Ms: 16000,
+    belowDocumentaryTarget: false,
+    documentaryTargetStatus: 'FAIL',
+    documentaryTargetReason: 'BROWSER_RESPONSES_DEGRADED',
+  });
   const legacy = globalThis.structuredClone(samples);
   for (const sample of legacy) {
     delete sample.browserEvidence;

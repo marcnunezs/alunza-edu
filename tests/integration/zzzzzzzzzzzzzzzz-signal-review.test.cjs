@@ -372,136 +372,144 @@ test('lease/captura concurrente no cambia base; replay y reconstrucción conserv
   expect(newer.rows[0].count).toBe(1);
 });
 
-test('captura de revisión espera el fence de cobertura y toma el corte después del escritor', async () => {
-  // Negative control in the exclusive TEST database: reproduce the previous
-  // unfenced function, observe premature commit, then restore its exact DDL.
-  // No repository migration or canonical source is rewritten by this control.
-  const unfencedScope = await harness.prepare({ realSubmit: false });
-  const definition = (
-    await harness.database.query(
-      "SELECT pg_get_functiondef('app_private.signal_review(uuid)'::regprocedure) AS value",
-    )
-  ).rows[0].value;
-  const fence =
-    /\s+lock table app\.profiles,app\.organizations,[\s\S]*?perform 1 from app_private\.signal_coverage_epochs where ends_at is null order by source,id for share;/;
-  const unfencedDefinition = definition.replace(fence, '');
-  expect(unfencedDefinition === definition).toBe(false);
-  const control = new pg.Client({
-    connectionString: fixtureState.migrationUrl,
-  });
-  await control.connect();
-  const privileges = (
-    await control.query(
-      "SELECT pg_has_role('postgres','alunza_identity','MEMBER') AS member,pg_has_role('postgres','alunza_identity','SET') AS can_set,pg_has_role('postgres','alunza_identity','USAGE') AS can_inherit,has_schema_privilege('alunza_identity','app_private','CREATE') AS create_schema",
-    )
-  ).rows[0];
-  let grantedRole = false,
-    grantedCreate = false,
-    changedDefinition = false;
-  try {
-    if (!privileges.can_set) {
-      await control.query('GRANT alunza_identity TO postgres');
-      grantedRole = true;
-    }
-    if (!privileges.create_schema) {
-      await control.query(
-        'GRANT CREATE ON SCHEMA app_private TO alunza_identity',
-      );
-      grantedCreate = true;
-    }
-    await control.query('SET ROLE alunza_identity');
-    await control.query(unfencedDefinition);
-    changedDefinition = true;
-    await control.query('RESET ROLE');
-    await control.query('BEGIN');
-    await control.query(
-      'SELECT source FROM app_private.signal_capture_registry ORDER BY source FOR UPDATE',
-    );
-    const premature = await review(unfencedScope);
-    assertReviewed(premature, unfencedScope);
-    expect((await facts(unfencedScope)).reviews).toHaveLength(1);
-  } finally {
-    try {
-      await control.query('ROLLBACK');
-      if (changedDefinition) {
-        await control.query('SET ROLE alunza_identity');
-        await control.query(definition);
-      }
-    } finally {
-      try {
-        await control.query('RESET ROLE');
-        if (grantedCreate)
-          await control.query(
-            'REVOKE CREATE ON SCHEMA app_private FROM alunza_identity',
-          );
-        if (grantedRole)
-          await control.query('REVOKE alunza_identity FROM postgres');
-      } finally {
-        await control.end();
-      }
-    }
-  }
-  const restoredPrivileges = (
-    await harness.database.query(
-      "SELECT pg_has_role('postgres','alunza_identity','MEMBER') AS member,pg_has_role('postgres','alunza_identity','SET') AS can_set,pg_has_role('postgres','alunza_identity','USAGE') AS can_inherit,has_schema_privilege('alunza_identity','app_private','CREATE') AS create_schema",
-    )
-  ).rows[0];
-  expect(restoredPrivileges).toEqual(privileges);
-  const restored = (
-    await harness.database.query(
-      "SELECT pg_get_functiondef('app_private.signal_review(uuid)'::regprocedure) AS value",
-    )
-  ).rows[0].value;
-  expect(restored === definition).toBe(true);
-  const scope = await harness.prepare({ realSubmit: false });
-  const original = await facts(scope);
-  const laneId = original.episode.lane_id;
-  const countSnapshots = async () =>
-    (
+describe('corte de cobertura de la revisión', () => {
+  let scope;
+  beforeAll(async () => {
+    scope = await harness.prepare({ realSubmit: false });
+  }, 120000);
+
+  test('captura de revisión espera el fence de cobertura y toma el corte después del escritor', async () => {
+    const definition = (
       await harness.database.query(
-        'SELECT count(*)::integer AS count FROM app_private.signal_snapshots WHERE lane_id=$1',
-        [laneId],
-      )
-    ).rows[0].count;
-  const initialSnapshots = await countSnapshots();
-  const holder = await harness.database.connect();
-  let pending,
-    settled = false,
-    barrierAt;
-  try {
-    await holder.query('BEGIN');
-    await holder.query(
-      'SELECT source FROM app_private.signal_capture_registry ORDER BY source FOR UPDATE',
-    );
-    pending = review(scope).then((response) => {
-      settled = true;
-      return response;
-    });
-    await helpers.waitForReviewLocks(harness.database);
-    expect(settled).toBe(false);
-    expect(await facts(scope)).toEqual(original);
-    expect(await countSnapshots()).toBe(initialSnapshots);
-    barrierAt = (
-      await holder.query(
-        'SELECT app_private.signal_instant(clock_timestamp()) AS value',
+        "SELECT pg_get_functiondef('app_private.signal_review(uuid)'::regprocedure) AS value",
       )
     ).rows[0].value;
-    await holder.query('COMMIT');
-  } finally {
-    await holder.query('ROLLBACK');
-    holder.release();
-  }
-  const response = await pending;
-  assertReviewed(response, scope);
-  const captured = (
-    await harness.database.query(
-      `SELECT s.observed_through >= $2::timestamptz AS after_barrier,
+    const fence =
+      /\s+lock table app\.profiles,app\.organizations,[\s\S]*?perform 1 from app_private\.signal_coverage_epochs where ends_at is null order by source,id for share;/;
+    expect(definition).toMatch(fence);
+    if (process.env.ALUNZA_TEST_PROFILE !== 'local-verification') {
+      // The historical laboratory also exercises its legacy negative control.
+      // Local delivery checks the installed definition and the real locked writer below.
+      const unfencedScope = await harness.prepare({ realSubmit: false });
+      const unfencedDefinition = definition.replace(fence, '');
+      expect(unfencedDefinition === definition).toBe(false);
+      const control = new pg.Client({
+        connectionString: fixtureState.migrationUrl,
+      });
+      await control.connect();
+      const privileges = (
+        await control.query(
+          "SELECT pg_has_role('postgres','alunza_identity','MEMBER') AS member,pg_has_role('postgres','alunza_identity','SET') AS can_set,pg_has_role('postgres','alunza_identity','USAGE') AS can_inherit,has_schema_privilege('alunza_identity','app_private','CREATE') AS create_schema",
+        )
+      ).rows[0];
+      let grantedRole = false,
+        grantedCreate = false,
+        changedDefinition = false;
+      try {
+        if (!privileges.can_set) {
+          await control.query('GRANT alunza_identity TO postgres');
+          grantedRole = true;
+        }
+        if (!privileges.create_schema) {
+          await control.query(
+            'GRANT CREATE ON SCHEMA app_private TO alunza_identity',
+          );
+          grantedCreate = true;
+        }
+        await control.query('SET ROLE alunza_identity');
+        await control.query(unfencedDefinition);
+        changedDefinition = true;
+        await control.query('RESET ROLE');
+        await control.query('BEGIN');
+        await control.query(
+          'SELECT source FROM app_private.signal_capture_registry ORDER BY source FOR UPDATE',
+        );
+        const premature = await review(unfencedScope);
+        assertReviewed(premature, unfencedScope);
+        expect((await facts(unfencedScope)).reviews).toHaveLength(1);
+      } finally {
+        try {
+          await control.query('ROLLBACK');
+          if (changedDefinition) {
+            await control.query('SET ROLE alunza_identity');
+            await control.query(definition);
+          }
+        } finally {
+          try {
+            await control.query('RESET ROLE');
+            if (grantedCreate)
+              await control.query(
+                'REVOKE CREATE ON SCHEMA app_private FROM alunza_identity',
+              );
+            if (grantedRole)
+              await control.query('REVOKE alunza_identity FROM postgres');
+          } finally {
+            await control.end();
+          }
+        }
+      }
+      const restoredPrivileges = (
+        await harness.database.query(
+          "SELECT pg_has_role('postgres','alunza_identity','MEMBER') AS member,pg_has_role('postgres','alunza_identity','SET') AS can_set,pg_has_role('postgres','alunza_identity','USAGE') AS can_inherit,has_schema_privilege('alunza_identity','app_private','CREATE') AS create_schema",
+        )
+      ).rows[0];
+      expect(restoredPrivileges).toEqual(privileges);
+      const restored = (
+        await harness.database.query(
+          "SELECT pg_get_functiondef('app_private.signal_review(uuid)'::regprocedure) AS value",
+        )
+      ).rows[0].value;
+      expect(restored === definition).toBe(true);
+    }
+    const original = await facts(scope);
+    const laneId = original.episode.lane_id;
+    const countSnapshots = async () =>
+      (
+        await harness.database.query(
+          'SELECT count(*)::integer AS count FROM app_private.signal_snapshots WHERE lane_id=$1',
+          [laneId],
+        )
+      ).rows[0].count;
+    const initialSnapshots = await countSnapshots();
+    const holder = await harness.database.connect();
+    let pending,
+      settled = false,
+      barrierAt;
+    try {
+      await holder.query('BEGIN');
+      await holder.query(
+        'SELECT source FROM app_private.signal_capture_registry ORDER BY source FOR UPDATE',
+      );
+      pending = review(scope).then((response) => {
+        settled = true;
+        return response;
+      });
+      await helpers.waitForReviewLocks(harness.database);
+      expect(settled).toBe(false);
+      expect(await facts(scope)).toEqual(original);
+      expect(await countSnapshots()).toBe(initialSnapshots);
+      barrierAt = (
+        await holder.query(
+          'SELECT app_private.signal_instant(clock_timestamp()) AS value',
+        )
+      ).rows[0].value;
+      await holder.query('COMMIT');
+    } finally {
+      await holder.query('ROLLBACK');
+      holder.release();
+    }
+    const response = await pending;
+    assertReviewed(response, scope);
+    const captured = (
+      await harness.database.query(
+        `SELECT s.observed_through >= $2::timestamptz AS after_barrier,
     app_private.signal_instant(s.observed_through) AS observed_through
     FROM app_private.signal_reviews r JOIN app_private.signal_snapshots s ON s.id=r.snapshot_id WHERE r.episode_id=$1`,
-      [scope.signalId, barrierAt],
-    )
-  ).rows[0];
-  expect(captured.after_barrier).toBe(true);
-  expect(captured.observed_through).toBe(response.data.reviewedAt);
-  expect((await facts(scope)).audits).toHaveLength(1);
+        [scope.signalId, barrierAt],
+      )
+    ).rows[0];
+    expect(captured.after_barrier).toBe(true);
+    expect(captured.observed_through).toBe(response.data.reviewedAt);
+    expect((await facts(scope)).audits).toHaveLength(1);
+  });
 });

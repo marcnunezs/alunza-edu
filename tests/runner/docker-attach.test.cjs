@@ -272,6 +272,58 @@ function execute(state, options = {}) {
   });
 }
 
+test('an empty cold capsule sends only after the new budget and controls are available', async () => {
+  await withDaemon({}, async (state) => {
+    const waiting = deferred(),
+      admitted = deferred(),
+      checked = deferred(),
+      ready = deferred();
+    const result = execute(state, {
+      input() {
+        waiting.resolve();
+        return admitted.promise;
+      },
+      beforeSend() {
+        checked.resolve();
+        return ready.promise;
+      },
+    });
+    await waiting.promise;
+    expect(state.events).toContain('start-response');
+    expect(state.input).toEqual([]);
+    admitted.resolve('current-budget');
+    await checked.promise;
+    expect(state.input).toEqual([]);
+    ready.resolve();
+    await expect(result).resolves.toMatchObject({ exitCode: 0 });
+    expect(Buffer.concat(state.input).toString()).toBe('current-budget');
+  });
+});
+
+test('cancelling a waiting cold capsule never sends its late input', async () => {
+  await withDaemon({}, async (state) => {
+    const waiting = deferred(),
+      admitted = deferred();
+    const controller = new AbortController();
+    const authority = jest.fn();
+    const result = execute(state, {
+      signal: controller.signal,
+      input() {
+        waiting.resolve();
+        return admitted.promise;
+      },
+      beforeSend: authority,
+    });
+    await waiting.promise;
+    controller.abort();
+    await expect(result).rejects.toThrow();
+    admitted.resolve('cancelled');
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(state.input).toEqual([]);
+    expect(authority).not.toHaveBeenCalled();
+  });
+});
+
 function expectTiming(events, phases) {
   expect(events.map((event) => event.phase)).toEqual(phases);
   for (const event of events) {
