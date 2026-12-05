@@ -35,7 +35,7 @@ export const roleTourSteps: Record<Role, readonly RoleTourStep[]> = {
       target: 'classes',
       title: 'Encuentra tu primer ejercicio',
       description:
-        'Cuando termines el recorrido, «Abrir clase» te llevará a las actividades publicadas. Dentro de cada actividad, «Abrir ejercicio» muestra el enunciado y las pruebas visibles.',
+        'En «Abrir clase» encontrarás las actividades publicadas. «Abrir ejercicio» muestra el enunciado y las pruebas visibles. Si la actividad ya cerró, puedes consultar tus intentos anteriores.',
     },
     {
       target: 'classes',
@@ -63,9 +63,33 @@ export const roleTourSteps: Record<Role, readonly RoleTourStep[]> = {
     },
     {
       target: 'classes',
+      title: 'Pide una pista y abre su fuente',
+      description:
+        'En un intento guardado, pulsa «Pedir pista 1 de 3». La primera te invita a predecir, la segunda examina tu código y la tercera propone una prueba. Abre la pista preparada y consulta la fuente citada. «Modo de prueba» identifica las respuestas de ejemplo.',
+      practice: {
+        question:
+          'El tutor está revisando tu primera pista. Si rechaza la respuesta que preparó, ¿qué debes hacer?',
+        answers: [
+          {
+            label: 'Esperar en el mismo intento',
+            feedback:
+              'El tutor vuelve a intentarlo una vez. Conservas el nivel y puedes abrir la pista cuando esté lista.',
+            correct: true,
+          },
+          {
+            label: 'Volver a pedir la pista',
+            feedback:
+              'Basta con la solicitud que ya hiciste. El siguiente nivel se habilita al abrir una pista aceptada.',
+            correct: false,
+          },
+        ],
+      },
+    },
+    {
+      target: 'classes',
       title: 'Revisa lo que aprendiste',
       description:
-        'En cada intento guardado podrás consultar el resultado o pedir una explicación. Dentro de tu clase, «Ver mi progreso por actividad y concepto» muestra los ejercicios requeridos que completaste.',
+        'Puedes pedir una explicación del diagnóstico y releer las pistas en «Historial de ayudas». En «Ver mi progreso por actividad y concepto», 1 de 2 significa que completaste uno de los dos ejercicios requeridos.',
     },
   ],
   TEACHER: [
@@ -113,9 +137,33 @@ export const roleTourSteps: Record<Role, readonly RoleTourStep[]> = {
     },
     {
       target: 'classes',
+      title: 'Vincula un PDF a la actividad',
+      description:
+        'En Materiales, elige la actividad y un PDF con texto. En la demo con Azure, confirma que contiene datos ficticios y autoriza su uso por el tutor. Espera a que figure «Disponible» para que el tutor pueda recuperar y citar el material.',
+      practice: {
+        question:
+          'Quieres que solo quienes trabajan en esta actividad usen la ficha. ¿Qué destino elegirías al subirla?',
+        answers: [
+          {
+            label: 'Esta actividad',
+            feedback:
+              'Así el tutor puede recuperar la ficha para los intentos de esa actividad.',
+            correct: true,
+          },
+          {
+            label: 'Toda la clase',
+            feedback:
+              'Ese destino comparte el material con la clase. Selecciona la actividad concreta para limitar su alcance.',
+            correct: false,
+          },
+        ],
+      },
+    },
+    {
+      target: 'classes',
       title: 'Acompaña a tus estudiantes',
       description:
-        'Desde tu clase podrás abrir «Ver tablero de clase». Allí encontrarás el avance por estudiante, los intentos y la evidencia de cada señal.',
+        'En «Ver tablero de clase», abre el avance de un estudiante y consulta sus intentos. En las señales de inactividad, estancamiento o error repetido, revisa qué ocurrió y durante qué período antes de decidir cómo acompañarlo.',
     },
   ],
   ADMIN: [
@@ -129,7 +177,7 @@ export const roleTourSteps: Record<Role, readonly RoleTourStep[]> = {
       target: 'courses',
       title: 'Habilita un curso',
       description:
-        'Cada curso tiene un código, un nombre y un período académico. «Habilitaciones docentes» permite elegir qué profesores pueden crear clases para ese curso.',
+        'En «Habilitaciones docentes» puedes elegir quién puede crear clases para el curso. Para retirar una habilitación anterior, recorre la lista hasta encontrar al profesor.',
     },
     {
       target: 'classes',
@@ -141,7 +189,7 @@ export const roleTourSteps: Record<Role, readonly RoleTourStep[]> = {
       target: 'concepts',
       title: 'Organiza los conceptos',
       description:
-        'Los profesores asocian estos temas a sus ejercicios. Al crear un concepto puedes elegir otro como padre para agrupar temas relacionados.',
+        'Los profesores asocian estos temas a sus ejercicios. Al crear o editar un concepto, puedes elegir como padre otro concepto activo de la organización, incluso si aparece en otra página del listado.',
     },
     {
       target: 'governance',

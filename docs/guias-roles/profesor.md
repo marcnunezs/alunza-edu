@@ -4,7 +4,7 @@ Para la defensa, abre [Alunza en el Lenovo](http://127.0.0.1:3300/acceso) en el 
 
 ## Preparar la clase
 
-Después de iniciar sesión, pulsa **Iniciar tutorial** en **Inicio** o en **Clases y contenido**. El recorrido te orienta sobre las clases, el banco de ejercicios y el tablero docente. Incluye una pregunta para practicar cuándo publicar una actividad. Puedes salir y repetirlo en cualquier momento.
+Después de iniciar sesión, pulsa **Iniciar tutorial** en **Inicio** o en **Clases y contenido**. En seis pasos practicarás cuándo publicar una actividad y cómo vincularle un PDF. El último paso te lleva del avance por estudiante a la evidencia de inactividad, estancamiento o error repetido. Puedes salir y repetirlo en cualquier momento.
 
 1. Inicia sesión, entra en **Clases y contenido** y comprueba la **Organización de trabajo**.
 2. En **Clases**, selecciona **Abrir clase**. Para crear una, usa **Crear clase**, elige un curso habilitado por tu administrador e indica el código y el nombre de la clase.
@@ -20,6 +20,8 @@ Después de iniciar sesión, pulsa **Iniciar tutorial** en **Inicio** o en **Cla
 ## Incorporar un apunte a la ayuda
 
 En **Materiales**, selecciona **Cargar material**. Desde la clase, elige **Toda la clase** o una actividad en **Disponible para**. Si cargas el archivo desde una actividad, solo estará disponible para ella. Usa PDF con texto, TXT o Markdown de hasta 10 MB y un título que los estudiantes puedan reconocer al abrir una cita.
+
+En la demo local con Azure, abre **Cargar material** desde la actividad o selecciónala en **Disponible para** desde la clase. Para usar un apunte en el tutor, selecciona un PDF con texto y marca la casilla que confirma que el contenido es ficticio y autoriza enviarlo a Azure OpenAI. Si cambias la actividad o reemplazas el PDF, vuelve a marcar la casilla para el nuevo destino o versión.
 
 Pulsa **Actualizar materiales** para consultar el estado. **En espera** y **Procesando** indican que la indexación sigue en curso. **Disponible** indica que el material ya puede sustentar una ayuda. Ante un trabajo **Fallido**, usa **Reintentar procesamiento** si la acción está disponible. **Subir nueva versión** permite reemplazar el archivo y conserva la versión en uso hasta que se procese la nueva.
 

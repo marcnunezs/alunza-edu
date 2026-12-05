@@ -5,6 +5,7 @@ import type {
 } from './materials.repository';
 import type { MaterialsStoragePort } from './materials.ports';
 import { ApiError } from '../http/errors';
+import { FICTITIOUS_AZURE_PDF } from '@alunza/contracts';
 const who = {
   actorId: '10000000-0000-4000-8000-000000000001',
   sessionId: '10000000-0000-4000-8000-000000000002',
@@ -72,6 +73,59 @@ test('upload verifies actual stored bytes before durable acceptance', async () =
     sizeBytes: data.length,
     sha256: materialHash(data),
   });
+  expect(repository.reserve.mock.calls[0][8]).toBe(false);
+});
+test('a teacher can explicitly submit a PDF for the activity tutor before storage confirmation', async () => {
+  const { service, repository, storage } = fixture();
+  const bytes = Buffer.from('%PDF-1.7\n');
+  storage.download.mockResolvedValue(bytes);
+  await service.upload(
+    who,
+    who.actorId,
+    null,
+    null,
+    {
+      title: 'Guía ficticia',
+      activityId: who.requestId,
+      tutorUse: FICTITIOUS_AZURE_PDF,
+    },
+    { originalname: 'guía.pdf', buffer: bytes, size: bytes.length },
+    'pdf-consent-001',
+  );
+  expect(repository.reserve).toHaveBeenCalledWith(
+    who,
+    who.actorId,
+    null,
+    null,
+    'Guía ficticia',
+    who.requestId,
+    expect.objectContaining({ format: 'PDF', sha256: materialHash(bytes) }),
+    'pdf-consent-001',
+    true,
+  );
+  expect(repository.reserve.mock.invocationCallOrder[0]).toBeLessThan(
+    storage.upload.mock.invocationCallOrder[0]!,
+  );
+});
+test('a marked text upload fails before storage or reservation', async () => {
+  const { service, repository, storage } = fixture();
+  await expect(
+    service.upload(
+      who,
+      who.actorId,
+      null,
+      null,
+      {
+        title: 'Guía',
+        activityId: who.requestId,
+        tutorUse: FICTITIOUS_AZURE_PDF,
+      },
+      file,
+      'pdf-consent-002',
+    ),
+  ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  expect(repository.reserve).not.toHaveBeenCalled();
+  expect(storage.upload).not.toHaveBeenCalled();
 });
 test('uncertain upload error leaves the durable reservation without confirming or deleting', async () => {
   const { service, repository, storage } = fixture();

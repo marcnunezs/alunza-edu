@@ -7,6 +7,7 @@ export * from './ingestion';
 export * from './extraction';
 export * from './azure-embeddings';
 export * from './help';
+export { exerciseReturnForm } from './help-syntax';
 export * from './azure-generation';
 export * from './help-calibration';
 export * from './settlement';

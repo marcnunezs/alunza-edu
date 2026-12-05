@@ -30,9 +30,21 @@ export function addMaterialsOpenApi(specification, operation) {
     specification.paths[`/api/v1${path}`][method] = result;
     return result;
   };
-  add('/classes/{id}/sources', 'get', 'listMaterials', 'MaterialSources', {
-    list: true,
-  }).parameters.push({
+  const list = add(
+    '/classes/{id}/sources',
+    'get',
+    'listMaterials',
+    'MaterialSources',
+    {
+      list: true,
+    },
+  );
+  list.responses[200].headers[c.MATERIAL_TUTOR_HEADER] = {
+    description:
+      'Disponible para el docente habilitado al consultar los materiales de una actividad de la demo Azure.',
+    schema: { type: 'string', enum: [c.FICTITIOUS_AZURE_PDF] },
+  };
+  list.parameters.push({
     name: 'activityId',
     in: 'query',
     schema: { type: 'string', format: 'uuid' },
@@ -104,6 +116,12 @@ export function addMaterialsOpenApi(specification, operation) {
             required: initial ? ['file', 'title'] : ['file'],
             properties: {
               file: { type: 'string', format: 'binary' },
+              tutorUse: {
+                type: 'string',
+                enum: [c.FICTITIOUS_AZURE_PDF],
+                description:
+                  'El docente declara ficticio el PDF y autoriza enviar su texto a Azure OpenAI para el tutor de esta actividad. En una carga nueva requiere activityId. Cada versión tiene su propia autorización.',
+              },
               ...(initial
                 ? {
                     title: { type: 'string', minLength: 1, maxLength: 160 },

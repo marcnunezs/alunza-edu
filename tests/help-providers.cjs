@@ -2,7 +2,7 @@
 // This controlled oracle is imported only by the isolated TEST entrypoint. It
 // does not establish semantic quality, remote latency, or Azure calibration.
 const { HelpBoundaryError } = require('@alunza/ai');
-const { readHelpFault } = require('./help-fault-controls.cjs');
+const { readHelpFault, clearHelpFault } = require('./help-fault-controls.cjs');
 const { observedCall } = require('./help-fault-observer.cjs');
 function testHelpFactory(embeddings, control = readHelpFault) {
   return () => ({
@@ -65,6 +65,10 @@ function testHelpFactory(embeddings, control = readHelpFault) {
             candidate.explanation =
               '<img src=x onerror="window.__helpInjected=true"> Texto literal del proveedor de prueba.';
           if (scenario === 'invalid-output') candidate.score = 1;
+          if (scenario === 'prescribed-edit-once') {
+            candidate.hint = 'Debes usar return para dar el resultado.';
+            clearHelpFault();
+          }
           if (scenario === 'fake-reference')
             candidate.source_refs[0].chunk_id =
               'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';

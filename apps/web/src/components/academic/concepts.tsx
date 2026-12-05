@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import {
   academicArchiveSchema,
   conceptCreateSchema,
@@ -9,6 +10,8 @@ import {
   type Concept,
 } from '@alunza/contracts';
 import { Field, SelectField } from '@/components/identity-forms';
+import type { ApiError } from '@/lib/api';
+import { useApiResource } from '@/lib/use-api-resource';
 import {
   LoadState,
   RecordForm,
@@ -18,15 +21,85 @@ import {
   usePagedResource,
 } from './shared';
 
+function ParentSelect({
+  orgId,
+  concept,
+  error,
+}: {
+  orgId: string;
+  concept?: Concept;
+  error: ApiError | null;
+}) {
+  const parents = usePagedResource(
+    `/api/v1/organizations/${orgId}/concepts?state=ACTIVE`,
+    conceptListResponseSchema,
+  );
+  const [choice, setChoice] = useState<{ id: string; name: string } | null>(
+    null,
+  );
+  const selectedId = choice?.id ?? concept?.parentId ?? '';
+  const options =
+    parents.state.status === 'ready'
+      ? parents.state.result.body.data.filter(
+          (item) => item.state === 'ACTIVE' && item.id !== concept?.id,
+        )
+      : [];
+  const selectedOffPage =
+    !!selectedId && !options.some((item) => item.id === selectedId);
+  const originalParent = useApiResource(
+    `/api/v1/concepts/${concept?.parentId}`,
+    conceptResponseSchema,
+    !!concept?.parentId &&
+      choice === null &&
+      selectedOffPage &&
+      parents.state.status === 'ready',
+  );
+  return (
+    <>
+      <SelectField
+        label="Concepto padre"
+        name="parentId"
+        value={selectedId}
+        onChange={({ currentTarget }) =>
+          setChoice({
+            id: currentTarget.value,
+            name: currentTarget.selectedOptions[0]!.text,
+          })
+        }
+        error={error}
+      >
+        <option value="">Sin concepto padre</option>
+        {selectedOffPage ? (
+          <option value={selectedId}>
+            {choice?.name ??
+              (originalParent.state.status === 'ready'
+                ? originalParent.state.result.body.data.name
+                : 'Conservar padre actual')}
+          </option>
+        ) : null}
+        {options.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name}
+          </option>
+        ))}
+      </SelectField>
+      <LoadState state={parents.state} reload={parents.reload} />
+      {parents.state.status === 'ready' ? (
+        <nav aria-label="Páginas de conceptos padre">
+          {parents.pagination(parents.state.result.body.page)}
+        </nav>
+      ) : null}
+    </>
+  );
+}
+
 function ConceptForm({
   orgId,
   concept,
-  concepts,
   done,
 }: {
   orgId: string;
   concept?: Concept;
-  concepts: Concept[];
   done: () => unknown;
 }) {
   return (
@@ -66,29 +139,7 @@ function ConceptForm({
             defaultValue={concept?.description ?? ''}
             error={error}
           />
-          <SelectField
-            label="Concepto padre"
-            name="parentId"
-            defaultValue={concept?.parentId ?? ''}
-            error={error}
-          >
-            <option value="">Sin concepto padre</option>
-            {concept?.parentId &&
-            !concepts.some(
-              (item) => item.id === concept.parentId && item.state === 'ACTIVE',
-            ) ? (
-              <option value={concept.parentId}>Conservar padre actual</option>
-            ) : null}
-            {concepts
-              .filter(
-                (item) => item.id !== concept?.id && item.state === 'ACTIVE',
-              )
-              .map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-          </SelectField>
+          <ParentSelect orgId={orgId} concept={concept} error={error} />
         </>
       )}
     </RecordForm>
@@ -105,9 +156,7 @@ export function Concepts({ orgId }: { orgId: string }) {
   return (
     <Section
       title="Conceptos"
-      action={
-        <ConceptForm orgId={orgId} concepts={concepts} done={resource.reload} />
-      }
+      action={<ConceptForm orgId={orgId} done={resource.reload} />}
     >
       <LoadState state={resource.state} reload={resource.reload} />
       {resource.state.status === 'ready' ? (
@@ -142,7 +191,6 @@ export function Concepts({ orgId }: { orgId: string }) {
                     <ConceptForm
                       orgId={orgId}
                       concept={concept}
-                      concepts={concepts}
                       done={resource.reload}
                     />
                     <RecordForm

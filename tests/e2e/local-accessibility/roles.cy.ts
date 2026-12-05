@@ -5,6 +5,9 @@ import { pressEnterInChrome, pressKeyInChrome } from '../keyboard';
 type Fixture = {
   emails: Record<'STUDENT' | 'TEACHER' | 'ADMIN', string>;
   editorPath: string;
+  classPath: string;
+  attemptId: string;
+  feedbackId: string;
   dashboardPath: string;
   auditPath: string;
 };
@@ -30,63 +33,76 @@ const views = [
   },
 ] as const;
 
-function tabTo(selector: string, remaining = 65): Cypress.Chainable {
+function tabTo(
+  selector: string | HTMLElement,
+  remaining = 100,
+): Cypress.Chainable {
   return cy.document({ log: false }).then((doc) => {
-    if (doc.activeElement?.matches(selector))
+    if (
+      typeof selector === 'string'
+        ? doc.activeElement?.matches(selector)
+        : doc.activeElement === selector
+    )
       return cy.wrap(null, { log: false });
-    expect(remaining, 'el control debe alcanzarse con Tab').to.be.greaterThan(
-      0,
-    );
+    const target = typeof selector === 'string' ? selector : selector.tagName;
+    expect(
+      remaining,
+      `Tab hasta ${target}, foco en ${doc.activeElement?.getAttribute('data-cy') ?? doc.activeElement?.tagName}`,
+    ).to.be.greaterThan(0);
     pressKeyInChrome('Tab');
     return tabTo(selector, remaining - 1);
   });
 }
 
+function openAs(
+  role: keyof Fixture['emails'],
+  open: (fixture: Fixture) => void,
+) {
+  cy.env(['a11yFixture', 'a11yPassword'], { log: false }).then(
+    ({ a11yFixture, a11yPassword }) => {
+      const fixture = a11yFixture as Fixture;
+      cy.visit('/acceso');
+      cy.get('#email').type(fixture.emails[role], { log: false });
+      cy.get('#password').type(String(a11yPassword), {
+        log: false,
+        parseSpecialCharSequences: false,
+      });
+      pressEnterInChrome();
+      cy.location('pathname').should('eq', '/inicio');
+      open(fixture);
+    },
+  );
+}
+
 describe('Accesibilidad en la demo persistente', () => {
   beforeEach(() => {
     const web = Cypress.config('baseUrl');
-    const reproduction = web === 'http://127.0.0.1:3360';
-    const api = reproduction
-      ? 'http://127.0.0.1:4360'
-      : 'http://127.0.0.1:4300';
-    const auth = reproduction
-      ? 'http://127.0.0.1:23421'
-      : 'http://127.0.0.1:18421';
-    cy.intercept({ resourceType: /fetch|xhr/, middleware: true }, (req) => {
-      const { origin, pathname } = new URL(req.url);
-      const recordsOpening =
-        req.method === 'POST' &&
-        /^\/api\/v1\/activities\/[\da-f-]{36}\/open-events$/.test(pathname);
-      if (
-        ![web, api, auth].includes(origin) ||
-        (origin === api &&
-          !recordsOpening &&
-          !['GET', 'OPTIONS', 'HEAD'].includes(req.method))
-      ) {
-        req.destroy();
-        throw new Error(
-          'La prueba permite consultas y el registro de apertura del ejercicio en la DEMO.',
-        );
-      }
+    cy.env(['a11yApi', 'a11yAuth']).then(({ a11yApi: api, a11yAuth: auth }) => {
+      cy.intercept({ resourceType: /fetch|xhr/, middleware: true }, (req) => {
+        const { origin, pathname } = new URL(req.url);
+        const recordsOpening =
+          req.method === 'POST' &&
+          /^\/api\/v1\/activities\/[\da-f-]{36}\/open-events$/.test(pathname);
+        if (
+          ![web, api, auth].includes(origin) ||
+          (origin === api &&
+            !recordsOpening &&
+            !['GET', 'OPTIONS', 'HEAD'].includes(req.method))
+        ) {
+          req.destroy();
+          throw new Error(
+            'La prueba permite consultas y el registro de apertura del ejercicio en la DEMO.',
+          );
+        }
+      });
     });
   });
   for (const view of views) {
     it(`${view.role} recorre el formulario con teclado y lee su pantalla a 1280 y 320 px`, () => {
       cy.viewport(1280, 800);
-      cy.env(['a11yFixture', 'a11yPassword'], { log: false }).then(
-        ({ a11yFixture, a11yPassword }) => {
-          const fixture = a11yFixture as Fixture;
-          cy.visit('/acceso');
-          cy.get('#email').type(fixture.emails[view.role], { log: false });
-          cy.get('#password').type(String(a11yPassword), {
-            log: false,
-            parseSpecialCharSequences: false,
-          });
-          pressEnterInChrome();
-          cy.location('pathname').should('eq', '/inicio');
-          cy.visit(fixture[view.page]);
-        },
-      );
+      openAs(view.role, (fixture) => {
+        cy.visit(fixture[view.page]);
+      });
       cy.get(view.ready).should('be.visible');
       tabTo(view.focus);
       cy.focused().should('match', view.focus);
@@ -166,4 +182,53 @@ describe('Accesibilidad en la demo persistente', () => {
       );
     });
   }
+
+  it('El profesor elige el destino de una ficha y vuelve al botón de carga con el teclado', () => {
+    openAs('TEACHER', (fixture) => {
+      cy.visit(fixture.classPath);
+      cy.contains('button', /^Cargar material$/).then(($button) =>
+        tabTo($button[0]!),
+      );
+      pressEnterInChrome();
+      const dialog = '[role="dialog"]';
+      const destination = dialog + ' select[name="activityId"]';
+      cy.get(destination).should('be.visible').and('be.enabled');
+      tabTo(destination);
+      cy.get(destination).find('option').should('have.length.greaterThan', 1);
+      pressKeyInChrome('ArrowDown');
+      cy.get(destination).should('not.have.value', '');
+      tabTo(dialog + ' input[type="file"]');
+      pressKeyInChrome('Escape');
+      cy.get(dialog).should('not.exist');
+      cy.focused().should('have.text', 'Cargar material');
+    });
+  });
+
+  it('El estudiante relee una ayuda y abre el fragmento citado con el teclado', () => {
+    openAs('STUDENT', (fixture) => {
+      cy.visit(fixture.editorPath);
+      const attempt = `[data-cy="attempt-history-row"][data-attempt-id="${fixture.attemptId}"] button`;
+      cy.get(attempt).should('be.visible');
+      tabTo(attempt);
+      pressEnterInChrome();
+      const history = `[data-cy="help-history-row"][data-feedback-id="${fixture.feedbackId}"] [data-cy="show-help"]`;
+      cy.get(history).should('be.visible');
+      tabTo(history);
+      pressEnterInChrome();
+      cy.get('[data-cy="help-status"]').should(
+        'contain.text',
+        'Ayuda con fuente',
+      );
+      const expand = '[data-cy="help-reference"] summary';
+      cy.get(expand).should('be.visible');
+      tabTo(expand);
+      pressEnterInChrome();
+      cy.get('[data-cy="help-reference-text"]').should('be.visible');
+      pressKeyInChrome('Tab');
+      cy.focused().should('match', '[data-cy="download-help-source"]');
+      cy.intercept('GET', '**/sources/*/content').as('original');
+      pressEnterInChrome();
+      cy.wait('@original').its('response.statusCode').should('eq', 200);
+    });
+  });
 });

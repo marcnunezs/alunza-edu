@@ -1,10 +1,10 @@
 # Ayuda con fuentes en el Lenovo
 
-La interfaz, NestJS, Auth, PostgreSQL, Storage, pgvector y la ejecución de JavaScript funcionan en el Lenovo. La demo ordinaria usa TEST. El perfil `local:ai` usa el recurso Azure OpenAI existente para embeddings, generación y verificación con los documentos ficticios de las tres clases. La API conserva el intento y el resultado antes de pedir ayuda. Azure recibe el código guardado, el contexto permitido del ejercicio y los fragmentos autorizados. [Contrato de contexto](../../specs/08-ia-y-procesamiento.md#entrada-a-generación)
+La aplicación principal permite usar Azure con los ejercicios y materiales ficticios del Lenovo en el puerto 3360. El perfil independiente `local:ai` en 3460 sirve para las campañas de evaluación. Ambos utilizan el intento guardado y recuperan material de la clase antes de pedir una respuesta. [Operación del principal](desarrollo-local.md#tutor-con-azure-en-la-aplicación-principal) · [Contrato de contexto](../../specs/08-ia-y-procesamiento.md#entrada-a-generación)
 
 ## Elegir el perfil para la presentación
 
-Para recorrer la aplicación y pedir ayuda de prueba sin consumir Azure, usa `npm run local:start` y abre `http://127.0.0.1:3300`. En otra terminal, `npm run local:status` identifica el proyecto DEMO y devuelve `ai: TEST_EXPLICIT`. El estudiante puede entregar, pedir una pista y volver a abrir su intento. Presenta esa pista como respuesta del proveedor de pruebas. [Operación de la demo](operacion-demo-local.md)
+Para usar el proveedor de pruebas, en la copia propietaria de DEMO ejecuta `npm run local:start -- --profile demo` y abre `http://127.0.0.1:3300`. En otra terminal, `npm run local:status -- --profile demo` identifica ese proyecto y devuelve `ai: TEST_EXPLICIT`. [Operación de la demo](operacion-demo-local.md)
 
 Para mostrar una ejecución real ya concluida, usa el comando siguiente en el checkout que conserva el expediente. El informe lee archivos locales, identifica `provider: AZURE` y muestra el consumo registrado. Puedes enseñarlo con los servicios detenidos.
 
@@ -14,7 +14,7 @@ npm run local:ai -- report --run d2d7b126-5aa4-4eda-8b0f-e78113aa125a
 
 En esa corrida, Chrome mostró 100 respuestas respaldadas de 100 clics en una sesión y otras 100 de 100 con cuatro sesiones. Los p95 fueron 7,68 y 7,73 segundos. La validación con preguntas reservadas recuperó una de las dos fuentes pertinentes y se abstuvo correctamente en el ejemplo sin fuente. La utilidad docente de la ayuda sigue pendiente de revisión. [Resultados y límites del ensayo](../work/entrega-local-ia-2026-12-02.md#resultado-del-protocolo-en-chrome)
 
-Para producir una respuesta nueva con Azure, el operador abre el perfil independiente en `http://127.0.0.1:3460/acceso`. La sesión y los intentos pertenecen a su propia base. `environment` y `prepare` permiten llegar a `PREPARED_NO_INFERENCE` sin consumir inferencia. **Al ejecutar `run` empieza el consumo**, incluso antes de abrir Chrome. Se indexan los documentos y se hacen las consultas de calibración. Después, el propio recorrido solicita ayuda. `serve` permite volver a abrir una corrida calibrada de la que aún queden operaciones aprobadas. Entrar o consultar una respuesta guardada no solicita una nueva inferencia. Una subida de material, un trabajo pendiente o una nueva ayuda admitida sí pueden consumir. El cierre conserva el historial y pone fin a la autorización de esa corrida.
+Para ensayar con el perfil independiente, el operador abre `http://127.0.0.1:3460/acceso`. La sesión y los intentos pertenecen a su propia base. `environment` y `prepare` permiten llegar a `PREPARED_NO_INFERENCE` sin consumir inferencia. **Al ejecutar `run` empieza el consumo**, incluso antes de abrir Chrome. Se indexan los documentos y se hacen las consultas de calibración. Después, el propio recorrido solicita ayuda. `serve` permite volver a abrir una corrida calibrada de la que aún queden operaciones aprobadas. Entrar o consultar una respuesta guardada no solicita una nueva inferencia. Una subida de material, un trabajo pendiente o una nueva ayuda admitida sí pueden consumir. El cierre conserva el historial y pone fin a la autorización de esa corrida.
 
 ## Preparación
 

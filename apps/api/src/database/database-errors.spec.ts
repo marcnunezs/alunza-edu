@@ -42,6 +42,23 @@ describe('transaction failure classification', () => {
     expect(client.query).not.toHaveBeenCalledWith('COMMIT');
   });
 
+  it('reports an unavailable activity tutor before the student starts a new request', async () => {
+    const failure: unknown = await service
+      .writeAs('fixture-actor', async () => {
+        throw Object.assign(new Error('TUTOR_NOT_ENABLED_FOR_ATTEMPT'), {
+          code: '23514',
+        });
+      })
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect(failure).toMatchObject({
+      code: 'ACTIVITY_NOT_AVAILABLE',
+      retryable: false,
+    });
+    expect((failure as ApiError).getStatus()).toBe(409);
+    expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+  });
+
   it.each([
     ['40001', 409, 'REQUEST_IN_PROGRESS'],
     ['40P01', 409, 'REQUEST_IN_PROGRESS'],

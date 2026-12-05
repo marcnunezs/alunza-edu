@@ -319,12 +319,12 @@ export function Pagination({
   return (
     <div className="flex flex-wrap gap-3">
       {cursor ? (
-        <Button variant="outline" onClick={onFirst}>
+        <Button type="button" variant="outline" onClick={onFirst}>
           Primera página
         </Button>
       ) : null}
       {hasMore ? (
-        <Button variant="outline" onClick={onNext}>
+        <Button type="button" variant="outline" onClick={onNext}>
           Siguiente página
         </Button>
       ) : null}

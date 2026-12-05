@@ -23,16 +23,47 @@ import type { RagHelp } from '@alunza/contracts';
 import { APP_CONFIG } from '../config';
 import type { AppConfig } from '../config';
 import { HELP_PROVIDER_FACTORY } from './help.ports';
-import type { HelpProviderFactory } from './help.ports';
+import type { HelpProviderFactory, HelpProviders } from './help.ports';
 import { HelpRepository } from './help.repository';
 import type { HelpJob, HelpPhase } from './help.types';
 import { EvaluationGateway } from '../evaluation/evaluation.gateway';
+import { EvaluationCallError } from '../evaluation/evaluation.types';
 import type { EvaluationCallSpec } from '../evaluation/evaluation.types';
 import { evaluationProviderProfile } from '../evaluation-profiles';
 
 // A database response may be lost after commit. Never convert that uncertainty
 // into a new provider dispatch or overwrite the durable checkpoint with a guess.
 class CheckpointUncertain extends Error {}
+type ContentRejection = { phase: 'GENERATION' | 'REVIEW'; reason: string };
+type Answer =
+  | { candidate: RagHelp; verification: string }
+  | { failure: string; rejection?: ContentRejection };
+
+// Only a known rejection of an actual answer is a reason to generate again.
+// The database independently checks the checkpoint, scope, deadline and budget.
+const rejectedGeneration = new Set([
+  'PRESCRIBED_EDIT',
+  'UNADAPTED_RESPONSE',
+  'SCHEMA_INVALID',
+  'JSON_INVALID',
+  'TEXT_INVALID',
+  'DIAGNOSIS_MISMATCH',
+  'REFERENCES_DUPLICATE',
+  'REFERENCE_NOT_ALLOWED',
+  'KIND_MISMATCH',
+  'CONTENT_INVALID',
+  'BYTE_LIMIT_EXCEEDED',
+  'TOKEN_LIMIT_EXCEEDED',
+]);
+const rejectedReview = new Set([
+  'UNSUPPORTED_CLAIM',
+  'DIAGNOSIS_CONTRADICTION',
+  'UNADAPTED_RESPONSE',
+  'INVALID_HINT_LEVEL',
+  'SOLUTION_DISCLOSURE',
+  'INVALID_REFERENCE',
+]);
+
 @Injectable()
 export class HelpWorker implements OnModuleInit, OnModuleDestroy {
   private stopped = false;
@@ -92,13 +123,26 @@ export class HelpWorker implements OnModuleInit, OnModuleDestroy {
     invoke: (observer?: AiSettlementObserver) => Promise<T>,
     signal: AbortSignal,
     specification: Omit<EvaluationCallSpec, 'owner' | 'phase' | 'logicalKey'>,
+    round: 1 | 2 = 1,
   ): Promise<T> {
     signal.throwIfAborted();
     const call = await this.checkpoint(() =>
-      this.repository.beginCall(job, phase),
+      this.repository.beginCall(job, phase, round),
     );
     if (call.state === 'STOP') throw new CheckpointUncertain();
-    if (call.state === 'COMPLETED') return call.result as T;
+    if (call.state === 'COMPLETED') {
+      const saved = call.result;
+      if (saved && typeof saved === 'object' && 'failure' in saved) {
+        if (saved.failure === 'INVALID_OUTPUT') {
+          const reason = helpOutputRejectionReasonSchema.safeParse(
+            'rejectionReason' in saved ? saved.rejectionReason : undefined,
+          );
+          throw new HelpBoundaryError('INVALID_OUTPUT', undefined, reason.data);
+        }
+        throw new HelpBoundaryError('PROVIDER_UNAVAILABLE');
+      }
+      return saved as T;
+    }
     let result: T;
     let onAbort: (() => void) | undefined;
     try {
@@ -113,7 +157,7 @@ export class HelpWorker implements OnModuleInit, OnModuleDestroy {
               ...specification,
               owner: { kind: 'HELP', id: job.id, token: job.token },
               phase,
-              logicalKey: phase,
+              logicalKey: round === 1 ? phase : `${phase}:content-retry`,
             },
             invoke,
           )
@@ -121,8 +165,14 @@ export class HelpWorker implements OnModuleInit, OnModuleDestroy {
       result = await Promise.race([dispatched, aborted]);
     } catch (error) {
       if (
+        error instanceof EvaluationCallError &&
+        error.code === 'CALL_UNCERTAIN'
+      )
+        throw new CheckpointUncertain();
+      if (
         error instanceof HelpBoundaryError &&
-        error.usage &&
+        (error.usage ||
+          (error.code === 'INVALID_OUTPUT' && error.rejectionReason)) &&
         !signal.aborted
       ) {
         const observed = error;
@@ -142,6 +192,7 @@ export class HelpWorker implements OnModuleInit, OnModuleDestroy {
                   : {}),
               },
               observed.usage,
+              round,
             ),
           ))
         )
@@ -159,11 +210,105 @@ export class HelpWorker implements OnModuleInit, OnModuleDestroy {
     signal.throwIfAborted();
     if (
       !(await this.checkpoint(() =>
-        this.repository.completeCall(job, phase, result, result.usage),
+        this.repository.completeCall(job, phase, result, result.usage, round),
       ))
     )
       throw new CheckpointUncertain();
     return result;
+  }
+  private async generateAndReview(
+    job: HelpJob,
+    prepared: PreparedHelpInput,
+    providers: HelpProviders,
+    signal: AbortSignal,
+    round: 1 | 2,
+  ): Promise<Answer> {
+    let candidate: RagHelp;
+    try {
+      const generated = await this.call(
+        job,
+        'GENERATION',
+        async (observer) => {
+          const answer = await providers.generation.generate(
+            prepared,
+            signal,
+            observer,
+          );
+          try {
+            validateHelpCandidate(prepared, answer.candidate);
+          } catch (error) {
+            if (error instanceof HelpBoundaryError)
+              throw new HelpBoundaryError(
+                error.code,
+                answer.usage,
+                error.rejectionReason,
+              );
+            throw error;
+          }
+          return answer;
+        },
+        signal,
+        {
+          inputHash: prepared.contextHash,
+          configuration: evaluationProviderProfile(this.config, 'GENERATION', {
+            id: providers.configurationId,
+            model: 'test-fixture-only',
+          }),
+          reservedInputTokens: HELP_LIMITS.callInputTokens,
+          maxOutputTokens: HELP_LIMITS.generationOutputTokens,
+        },
+        round,
+      );
+      candidate = validateHelpCandidate(prepared, generated.candidate);
+    } catch (error) {
+      if (
+        error instanceof HelpBoundaryError &&
+        error.code === 'INVALID_OUTPUT' &&
+        error.rejectionReason &&
+        rejectedGeneration.has(error.rejectionReason)
+      )
+        return {
+          failure: error.code,
+          rejection: { phase: 'GENERATION', reason: error.rejectionReason },
+        };
+      throw error;
+    }
+    if (candidate.status !== 'SUPPORTED') return { failure: candidate.status };
+    const reviewed = await this.call(
+      job,
+      'REVIEW',
+      (observer) =>
+        providers.verification.verify(prepared, candidate, signal, observer),
+      signal,
+      {
+        inputHash: createHash('sha256')
+          .update(
+            JSON.stringify({ contextHash: prepared.contextHash, candidate }),
+          )
+          .digest('hex'),
+        configuration: evaluationProviderProfile(this.config, 'REVIEW', {
+          id: providers.configurationId,
+          model: 'test-fixture-only',
+        }),
+        reservedInputTokens: HELP_LIMITS.callInputTokens,
+        maxOutputTokens: HELP_LIMITS.verificationOutputTokens,
+      },
+      round,
+    );
+    const verdict = validateHelpVerification(
+      prepared,
+      candidate,
+      reviewed.verification,
+    );
+    if (verdict.verdict === 'ACCEPT')
+      return { candidate, verification: verdict.reason };
+    if (verdict.verdict === 'NO_EVIDENCE') return { failure: 'NO_EVIDENCE' };
+    if (rejectedReview.has(verdict.reason))
+      return {
+        failure: verdict.reason,
+        rejection: { phase: 'REVIEW', reason: verdict.reason },
+      };
+    return { failure: verdict.reason };
   }
   async tick(onClaim?: () => void) {
     const job = await this.repository.claim();
@@ -294,7 +439,7 @@ export class HelpWorker implements OnModuleInit, OnModuleDestroy {
           this.repository.retrieve(job, vector, expected),
         );
         if (chunks === null) return;
-        const selected = providers.evidence.select(chunks);
+        const selected = providers.evidence.select(chunks, snapshot.context);
         if (selected.reason !== 'SUPPORTED' || !selected.chunks.length) {
           await this.checkpoint(() =>
             this.repository.finish(
@@ -341,88 +486,59 @@ export class HelpWorker implements OnModuleInit, OnModuleDestroy {
       )
         throw new HelpBoundaryError('INVALID_CONTEXT');
       const prepared = input;
-      const generated = await this.call(
+      let answer = await this.generateAndReview(
         job,
-        'GENERATION',
-        (observer) =>
-          providers.generation.generate(prepared, controller.signal, observer),
-        controller.signal,
-        {
-          inputHash: prepared.contextHash,
-          configuration: evaluationProviderProfile(this.config, 'GENERATION', {
-            id: providers.configurationId,
-            model: 'test-fixture-only',
-          }),
-          reservedInputTokens: HELP_LIMITS.callInputTokens,
-          maxOutputTokens: HELP_LIMITS.generationOutputTokens,
-        },
-      );
-      const candidate = validateHelpCandidate(prepared, generated.candidate);
-      if (candidate.status !== 'SUPPORTED') {
-        await this.checkpoint(() =>
-          this.repository.fail(job, candidate.status),
-        );
-        return;
-      }
-      const reviewed = await this.call(
-        job,
-        'REVIEW',
-        (observer) =>
-          providers.verification.verify(
-            prepared,
-            candidate,
-            controller.signal,
-            observer,
-          ),
-        controller.signal,
-        {
-          inputHash: createHash('sha256')
-            .update(
-              JSON.stringify({ contextHash: prepared.contextHash, candidate }),
-            )
-            .digest('hex'),
-          configuration: evaluationProviderProfile(this.config, 'REVIEW', {
-            id: providers.configurationId,
-            model: 'test-fixture-only',
-          }),
-          reservedInputTokens: HELP_LIMITS.callInputTokens,
-          maxOutputTokens: HELP_LIMITS.verificationOutputTokens,
-        },
-      );
-      const verdict = validateHelpVerification(
         prepared,
-        candidate,
-        reviewed.verification,
+        providers,
+        controller.signal,
+        1,
       );
-      if (verdict.verdict !== 'ACCEPT') {
-        await this.checkpoint(() =>
-          this.repository.fail(
+      if ('failure' in answer && answer.rejection) {
+        const { phase, reason } = answer.rejection;
+        controller.signal.throwIfAborted();
+        if (!(await this.checkpoint(() => this.repository.revalidate(job))))
+          return;
+        if (
+          await this.checkpoint(() =>
+            this.repository.authorizeContentRetry(job, phase, reason),
+          )
+        )
+          answer = await this.generateAndReview(
             job,
-            verdict.verdict === 'NO_EVIDENCE' ? 'NO_EVIDENCE' : verdict.reason,
-          ),
-        );
+            prepared,
+            providers,
+            controller.signal,
+            2,
+          );
+      }
+      if ('failure' in answer) {
+        const { failure } = answer;
+        await this.checkpoint(() => this.repository.fail(job, failure));
         return;
       }
+      const { candidate, verification } = answer;
       controller.signal.throwIfAborted();
       if (!(await this.checkpoint(() => this.repository.revalidate(job))))
         return;
       if (
         this.evaluation &&
-        !(await this.evaluation.canContinue({
-          kind: 'HELP',
-          id: job.id,
-          token: job.token,
-        }))
+        !(await this.checkpoint(() =>
+          this.evaluation!.canContinue({
+            kind: 'HELP',
+            id: job.id,
+            token: job.token,
+          }),
+        ))
       )
         return;
       await this.checkpoint(() =>
-        this.repository.finish(job, candidate as RagHelp, {
+        this.repository.finish(job, candidate, {
           contextHash: prepared.contextHash,
           promptVersion: prepared.promptVersion,
           schemaVersion: prepared.schemaVersion,
           policyVersion: providers.evidence.version,
           configurationId: providers.configurationId,
-          verification: verdict.reason,
+          verification,
         }),
       );
     } catch (error) {

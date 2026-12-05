@@ -12,11 +12,15 @@ import type { DiagnosisCode, RagHelp, SourceRef } from '@alunza/contracts';
 import type { RetrievedChunk } from './ports';
 import { referenceKey } from './assay';
 import type { AiSettlementObserver } from './settlement';
-import { describeHelpSyntax, HELP_SYNTAX_UNAVAILABLE } from './help-syntax';
+import {
+  describeHelpSyntax,
+  HELP_SYNTAX_UNAVAILABLE,
+  introducesHintOperator,
+} from './help-syntax';
 
 export const HELP_QUERY_VERSION = 'help-query-6';
-export const HELP_PROMPT_VERSION = 'help-es-1';
-export const HELP_VERIFICATION_PROMPT_VERSION = 'help-review-es-1';
+export const HELP_PROMPT_VERSION = 'help-es-6';
+export const HELP_VERIFICATION_PROMPT_VERSION = 'help-review-es-6';
 export const HELP_SCHEMA_VERSION = 'rag-help-1';
 export const HELP_GENERATION_REQUEST_POLICY_VERSION =
   'help-generation-request-4';
@@ -80,6 +84,7 @@ export const helpVerificationSchema = z
       'AMBIGUOUS_EVIDENCE',
       'UNSUPPORTED_CLAIM',
       'DIAGNOSIS_CONTRADICTION',
+      'UNADAPTED_RESPONSE',
       'INVALID_HINT_LEVEL',
       'SOLUTION_DISCLOSURE',
       'INVALID_REFERENCE',
@@ -127,9 +132,11 @@ export const helpOutputRejectionReasonSchema = z.enum([
   'SCHEMA_INVALID',
   'DIAGNOSIS_MISMATCH',
   'TEXT_INVALID',
+  'UNADAPTED_RESPONSE',
   'REFERENCES_DUPLICATE',
   'REFERENCE_NOT_ALLOWED',
   'KIND_MISMATCH',
+  'PRESCRIBED_EDIT',
   'VERIFICATION_SCHEMA_INVALID',
   'VERIFICATION_REFERENCES_MISMATCH',
   'RESPONSE_PROCESSING_INVALID',
@@ -449,6 +456,25 @@ function plain(value: string): boolean {
     )
   );
 }
+// Only catch a literal extract that accounts for the entire response. Short
+// technical phrases and quotations within an explanation go to semantic review.
+function onlyRepeatsSource(
+  candidate: RagHelp,
+  chunks: RetrievedChunk[],
+): boolean {
+  const compact = (value: string) =>
+    value.normalize('NFC').trim().replace(/\s+/gu, ' ');
+  const parts = [candidate.explanation, candidate.hint]
+    .map(compact)
+    .filter(Boolean);
+  if (parts.join(' ').split(' ').length < 12) return false;
+  const passages = chunks.map((chunk) => compact(chunk.text));
+  return parts.every((part) =>
+    passages.some((passage) => passage.includes(part)),
+  );
+}
+const spanishSentences = new Intl.Segmenter('es', { granularity: 'sentence' });
+
 export function validateHelpCandidate(
   input: PreparedHelpInput,
   raw: unknown,
@@ -488,6 +514,74 @@ export function validateHelpCandidate(
       !candidate.hint.trim())
   )
     throw new HelpBoundaryError('INVALID_OUTPUT', undefined, 'KIND_MISMATCH');
+  if (candidate.status === 'SUPPORTED' && input.hintLevel === 3) {
+    // The student should do the experiment. Keep new operators in the hint
+    // and the explanation to a single observation about the submitted code.
+    if (
+      [...spanishSentences.segment(candidate.explanation)].length > 1 ||
+      introducesHintOperator(candidate.explanation, input.context.code)
+    )
+      throw new HelpBoundaryError(
+        'INVALID_OUTPUT',
+        undefined,
+        'PRESCRIBED_EDIT',
+      );
+  }
+  if (
+    candidate.status === 'SUPPORTED' &&
+    (input.hintLevel === 1 || input.hintLevel === 2)
+  ) {
+    const visibleText = [candidate.explanation, candidate.hint].join('\n');
+    // A second question or advice tacked onto the first prediction can
+    // disclose the repair, even without naming a JavaScript operator.
+    const followsQuestion = /\?[\s»”"']*[^\s»”"']/u.test(candidate.hint);
+    const directsEdit =
+      /\b(?:debes|deberías|tienes que|necesitas)\s+(?:fijarte|usar|comparar|calcular|devolver|reemplazar|sustituir)\b|(?:cómo|qué)\s+(?:cambiarías?|modificarías?)\s+(?:tu|la|el)\s+(?:función|código|condición|comparación|expresión|solución)\b/iu.test(
+        visibleText,
+      );
+    if (
+      introducesHintOperator(visibleText, input.context.code) ||
+      (input.hintLevel === 1 && (followsQuestion || directsEdit))
+    )
+      throw new HelpBoundaryError(
+        'INVALID_OUTPUT',
+        undefined,
+        'PRESCRIBED_EDIT',
+      );
+  }
+  if (
+    candidate.status === 'SUPPORTED' &&
+    (input.kind === 'FEEDBACK' || input.hintLevel === 1)
+  ) {
+    // A statement about what return does is valid. A direct instruction to
+    // insert it gives away the edit. Other forms of guidance go to review.
+    const prose = [candidate.explanation, candidate.hint]
+      .join('\n')
+      .replace(/[`'"«»“”]/gu, '')
+      .replace(
+        /(?:la|una)\s+(?:sentencia|instrucción|palabra(?:\s+clave)?)\s+return\b/giu,
+        'return',
+      );
+    if (
+      /\b(?:debes|deberías|tienes\s+que|necesitas)\s+(?:usar|agregar|añadir|insertar|escribir|poner|colocar)\s+return\b|(?:^|[.!?:]\s*|\n)\s*(?:usa|agrega|añade|inserta|escribe|pon|coloca)\s+return\b/iu.test(
+        prose,
+      )
+    )
+      throw new HelpBoundaryError(
+        'INVALID_OUTPUT',
+        undefined,
+        'PRESCRIBED_EDIT',
+      );
+  }
+  if (
+    candidate.status === 'SUPPORTED' &&
+    onlyRepeatsSource(candidate, input.chunks)
+  )
+    throw new HelpBoundaryError(
+      'INVALID_OUTPUT',
+      undefined,
+      'UNADAPTED_RESPONSE',
+    );
   if (
     helpTokenCount(JSON.stringify(candidate), input.tokenizer) >
     HELP_LIMITS.generationOutputTokens

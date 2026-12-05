@@ -2,6 +2,8 @@ import { jest } from '@jest/globals';
 import {
   collectLocalOperations,
   parseOperationsArgs,
+  publicHelpReceipt,
+  recordedHelpPhase,
 } from '../../scripts/local-operations.mjs';
 import {
   developmentTarget,
@@ -16,6 +18,67 @@ const state = {
   migrationUrl:
     'postgresql://unused:private-placeholder@127.0.0.1:18422/postgres',
 };
+
+test('phase coverage matches the exact content round even when a different round has a receipt', () => {
+  const row = { jobId: requestId, phase: 'GENERATION', state: 'DISPATCHED' };
+  expect(recordedHelpPhase({ ...row, receiptKeys: ['GENERATION'] })).toEqual({
+    ...row,
+    contentRound: 1,
+    logicalKey: 'GENERATION',
+    hasReceipt: true,
+  });
+  expect(
+    recordedHelpPhase({ ...row, contentRound: 2, receiptKeys: ['GENERATION'] }),
+  ).toMatchObject({
+    contentRound: 2,
+    logicalKey: 'GENERATION:content-retry',
+    hasReceipt: false,
+  });
+  expect(
+    recordedHelpPhase({
+      ...row,
+      contentRound: 1,
+      receiptKeys: ['GENERATION:content-retry'],
+    }).hasReceipt,
+  ).toBe(false);
+  expect(
+    recordedHelpPhase({
+      ...row,
+      contentRound: 2,
+      receiptKeys: ['GENERATION', 'GENERATION:content-retry'],
+    }).hasReceipt,
+  ).toBe(true);
+  expect(recordedHelpPhase({ ...row, receiptKeys: [] }).hasReceipt).toBe(false);
+});
+
+test('receipt projection includes recognized phase keys and never exposes arbitrary ledger keys', () => {
+  const row = {
+    jobId: requestId,
+    phase: 'REVIEW',
+    state: 'COMPLETED',
+    dispatchAttempt: 1,
+  };
+  expect(
+    publicHelpReceipt({ ...row, logicalKey: 'REVIEW:content-retry' }),
+  ).toEqual({
+    ...row,
+    contentRound: 2,
+    logicalKey: 'REVIEW:content-retry',
+  });
+  expect(publicHelpReceipt({ ...row, logicalKey: 'REVIEW' }).contentRound).toBe(
+    1,
+  );
+  expect(
+    publicHelpReceipt({ ...row, logicalKey: 'private custom key' }),
+  ).toEqual({ ...row, contentRound: null, logicalKey: null });
+  expect(
+    publicHelpReceipt({
+      ...row,
+      phase: 'EMBEDDING',
+      logicalKey: 'EMBEDDING:content-retry',
+    }).logicalKey,
+  ).toBeNull();
+});
 
 test('the command accepts only a UUID selector and always uses DEMO', () => {
   expect(parseOperationsArgs([])).toEqual({});

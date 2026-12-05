@@ -4,6 +4,8 @@ const {
   azureWireSchema,
   azureGenerationConfigurationFromEnv,
   buildHelpInput,
+  HELP_PROMPT_VERSION,
+  HELP_VERIFICATION_PROMPT_VERSION,
 } = require('../../packages/ai/dist');
 const config = {
   baseURL: 'https://fixture.openai.azure.com/openai/v1/',
@@ -348,9 +350,82 @@ describe('Azure help generation and independent review over controlled HTTP', ()
     expect(
       requests[1].response_format.json_schema.schema.properties,
     ).not.toHaveProperty('diagnosis_code');
-    expect(requests[1].messages[0].content).toContain('help-review-es-1');
+    expect(requests[0].messages[0].content).toContain(HELP_PROMPT_VERSION);
+    expect(requests[1].messages[0].content).toContain(
+      HELP_VERIFICATION_PROMPT_VERSION,
+    );
+    expect(requests[0].messages[0].content).toMatch(
+      /SUCCESS identifica el razonamiento que funciona/u,
+    );
+    expect(requests[1].messages[0].content).toMatch(
+      /comportamiento concreto.*resultado técnico/u,
+    );
+    for (const request of requests)
+      expect(request.messages[0].content).not.toMatch(/Pista [123]\./u);
     expect(adapter.usage).toBeUndefined();
     expect(adapter.lastUsage).toBeUndefined();
+  });
+  test('rejects a pasted course passage and accepts a contextual explanation with the same citation', async () => {
+    const passage =
+      'El operador de suma combina dos cantidades numéricas. Una función comunica su resultado al código que la invocó mediante la instrucción de retorno.';
+    const input = buildHelpInput(
+      {
+        kind: 'FEEDBACK',
+        hintLevel: null,
+        context: {
+          ...prepared.context,
+          statement: 'Define una función que devuelva la suma de dos números.',
+          concepts: ['funciones', 'suma', 'retorno'],
+          code: 'function sumar(a, b) { a + b; }',
+          diagnosisCode: 'RUNTIME_ERROR',
+        },
+        chunks: [{ ...prepared.chunks[0], text: passage }],
+      },
+      config.tokenizer,
+    );
+    const saved = { ...candidate, diagnosis_code: input.context.diagnosisCode };
+    const copied = { ...saved, explanation: passage.replace('. ', '.\n') };
+    const adapted = {
+      ...saved,
+      explanation:
+        'En sumar, a + b calcula el total. Al llegar al final de la función ese total no vuelve al lugar donde la llamaste, aunque la operación sí se haya evaluado.',
+    };
+    const transport = jest
+      .fn()
+      .mockResolvedValueOnce(response(copied))
+      .mockResolvedValueOnce(response(adapted));
+    const adapter = new AzureHelpAdapter(config, transport);
+    await expect(adapter.generate(input, signal())).rejects.toMatchObject({
+      code: 'INVALID_OUTPUT',
+      rejectionReason: 'UNADAPTED_RESPONSE',
+    });
+    expect((await adapter.generate(input, signal())).candidate).toEqual(
+      adapted,
+    );
+    expect(transport).toHaveBeenCalledTimes(2);
+  });
+  test('the independent reviewer can reject a generic paraphrase despite a valid citation', async () => {
+    const generic = {
+      ...candidate,
+      explanation: 'Las funciones pueden dar un resultado a quien las llama.',
+    };
+    const review = {
+      verdict: 'REJECT',
+      reason: 'UNADAPTED_RESPONSE',
+      source_refs: [],
+    };
+    const transport = jest.fn().mockResolvedValueOnce(response(review));
+    const result = await new AzureHelpAdapter(config, transport).verify(
+      prepared,
+      generic,
+      signal(),
+    );
+    expect(result.verification).toEqual(review);
+    const request = JSON.parse(transport.mock.calls[0][1].body);
+    expect(
+      request.response_format.json_schema.schema.properties.reason.enum,
+    ).toContain(review.reason);
+    expect(request.messages[0].content).toContain(review.reason);
   });
   test('several retrieved chunks remain separate complete citation tuples and review is limited to those cited', async () => {
     const other = {
@@ -393,9 +468,72 @@ describe('Azure help generation and independent review over controlled HTTP', ()
       items: allowedCitation(candidate.source_refs[0]),
     });
   });
-  test.each([1, 2, 3])(
-    'preserves the HINT level %i schema and hint instead of applying the FEEDBACK restriction',
-    async (hintLevel) => {
+  test.each([
+    [
+      1,
+      'Tu programa calcula el doble del número dentro de la función.',
+      '¿Qué resultado esperarías recibir de tu función al usar 3 como entrada?',
+      [
+        /una oración declarativa/u,
+        /únicamente una pregunta abierta/u,
+        /entrada pequeña y concreta/u,
+        /ambos campos omite símbolos de código, el cálculo alternativo/u,
+        /criterio final/u,
+      ],
+      [
+        /única pregunta abierta/u,
+        /explanation y hint como una sola respuesta/u,
+        /otra pregunta, un imperativo o una segunda tarea/u,
+        /aunque no aparezca ningún operador escrito/u,
+        /INVALID_HINT_LEVEL/u,
+      ],
+    ],
+    [
+      2,
+      'La expresión numero * 2 está en el cuerpo de la función.',
+      '¿Qué cantidad representa el valor de esa expresión con 3 como entrada?',
+      [
+        /solo esa expresión original/u,
+        /una única pregunta dirigida/u,
+        /ambos campos omite cualquier operación nueva/u,
+        /Evita dar el valor de la expresión original/u,
+      ],
+      [
+        /Identifica en el código original la expresión/u,
+        /única pregunta dirigida al significado/u,
+        /ambos campos/u,
+        /resultados ya calculados/u,
+        /INVALID_HINT_LEVEL/u,
+      ],
+    ],
+    [
+      3,
+      'El cuerpo de tu función calcula un producto y el intento no superó todas las pruebas.',
+      'Prueba por separado la expresión del producto con las entradas 3 y 7 y anota qué obtienes.',
+      [
+        /una sola oración declarativa/u,
+        /diagnóstico registrado/u,
+        /único experimento intermedio, aislado y concreto/u,
+        /calcule e interprete/u,
+        /ambos campos omite los resultados del experimento/u,
+      ],
+      [
+        /semántica real de la expresión JavaScript/u,
+        /división ordinaria de valores Number puede producir una fracción/u,
+        /UNSUPPORTED_CLAIM/u,
+        /cómo traducir el valor intermedio a la respuesta final/u,
+        /SOLUTION_DISCLOSURE/u,
+      ],
+    ],
+  ])(
+    'sends only the requested guidance for HINT %i to generation and independent review',
+    async (
+      hintLevel,
+      explanation,
+      hint,
+      generationRules,
+      verificationRules,
+    ) => {
       const input = buildHelpInput(
         {
           context: prepared.context,
@@ -407,15 +545,42 @@ describe('Azure help generation and independent review over controlled HTTP', ()
       );
       const result = {
         ...candidate,
-        hint: 'Revisa el concepto con la fuente.',
+        explanation,
+        hint,
       };
-      const transport = jest.fn(async () => response(result));
-      const actual = await new AzureHelpAdapter(config, transport).generate(
-        input,
-        signal(),
-      );
+      const review = {
+        verdict: 'ACCEPT',
+        reason: 'SUPPORTED',
+        source_refs: result.source_refs,
+      };
+      const transport = jest
+        .fn()
+        .mockResolvedValueOnce(response(result))
+        .mockResolvedValueOnce(response(review));
+      const adapter = new AzureHelpAdapter(config, transport);
+      const actual = await adapter.generate(input, signal());
       expect(actual.candidate).toEqual(result);
-      const request = JSON.parse(transport.mock.calls[0][1].body);
+      expect(
+        (await adapter.verify(input, actual.candidate, signal())).verification,
+      ).toEqual(review);
+      const [request, reviewRequest] = transport.mock.calls.map(([, init]) =>
+        JSON.parse(init.body),
+      );
+      for (const [sent, version, rules] of [
+        [request, HELP_PROMPT_VERSION, generationRules],
+        [reviewRequest, HELP_VERIFICATION_PROMPT_VERSION, verificationRules],
+      ]) {
+        const system = sent.messages[0].content;
+        expect(system).toContain(version);
+        expect(system.match(/Pista [123]\./gu)).toEqual([
+          `Pista ${hintLevel}.`,
+        ]);
+        for (const rule of rules) expect(system).toMatch(rule);
+      }
+      expect(JSON.parse(reviewRequest.messages[1].content)).toEqual({
+        context: input,
+        candidate: result,
+      });
       expect(request.response_format.json_schema.schema).toEqual({
         ...azureWireSchema,
         properties: {
@@ -435,7 +600,135 @@ describe('Azure help generation and independent review over controlled HTTP', ()
       ).toEqual({ type: 'string' });
       expect(JSON.parse(request.messages[1].content)).toEqual(input);
       expect(request.max_completion_tokens).toBe(2048);
-      expect(transport).toHaveBeenCalledTimes(1);
+      expect(transport).toHaveBeenCalledTimes(2);
+    },
+  );
+  test.each([
+    [
+      'UNSUPPORTED_CLAIM',
+      'Tu división cuenta solo las cajas completas y el intento no superó todas las pruebas.',
+      'Prueba el cociente por separado con 9 piezas y cajas de 2.',
+    ],
+    [
+      'SOLUTION_DISCLOSURE',
+      'Tu función compara un cociente con cero y el intento no superó todas las pruebas.',
+      'Calcula el residuo; el lote cabe exactamente si y solo si ese valor es cero.',
+    ],
+  ])(
+    'third-hint review receives the original JavaScript and can reject %s independently',
+    async (reason, explanation, hint) => {
+      const input = buildHelpInput(
+        {
+          kind: 'HINT',
+          hintLevel: 3,
+          context: {
+            ...prepared.context,
+            code: 'function cabe(piezas, capacidad) { return piezas / capacidad === 0; }',
+            statement:
+              'Indica si un lote de piezas llena cajas sin dejar ninguna a medias.',
+            concepts: ['división', 'condiciones'],
+            diagnosisCode: 'FAILED_TEST',
+          },
+          chunks: [
+            {
+              ...prepared.chunks[0],
+              text: 'Para repartir un lote en cajas, el residuo describe cuántas piezas quedan después de llenar las cajas completas.',
+            },
+          ],
+        },
+        config.tokenizer,
+      );
+      const wrong = {
+        ...candidate,
+        diagnosis_code: 'FAILED_TEST',
+        explanation,
+        hint,
+      };
+      const verdict = { verdict: 'REJECT', reason, source_refs: [] };
+      const transport = jest.fn(async () => response(verdict));
+      const checked = await new AzureHelpAdapter(config, transport).verify(
+        input,
+        wrong,
+        signal(),
+      );
+      expect(checked.verification).toEqual(verdict);
+      const [policy, evidence] = JSON.parse(
+        transport.mock.calls[0][1].body,
+      ).messages;
+      expect(policy.content).toContain(HELP_VERIFICATION_PROMPT_VERSION);
+      expect(policy.content).toContain(reason);
+      expect(policy.content).toContain('entradas concretas sugeridas');
+      expect(JSON.parse(evidence.content)).toEqual({
+        context: input,
+        candidate: wrong,
+      });
+    },
+  );
+  test.each([
+    [
+      1,
+      'Tu función divide la entrada antes de tomar una decisión.',
+      '¿Cómo se compara tu predicción en papel para la entrada 8 con lo que haría tu programa?',
+      /qué observar en lugar/u,
+      /qué magnitud observar en lugar/u,
+    ],
+    [
+      2,
+      'La expresión n / 2 es parte de tu comparación.',
+      '¿Qué representa el valor de n / 2 cuando la entrada es 8?',
+      /aunque describa otra herramienta/u,
+      /incluso como pregunta sobre un ejemplo del apunte/u,
+    ],
+  ])(
+    'keeps a worked source alternative in evidence alone when requesting and reviewing hint %i',
+    async (hintLevel, explanation, hint, generationRule, reviewRule) => {
+      const passage =
+        'La expresión n % 2 calcula el residuo de la división. Para una entrada de 8, el resultado del residuo es cero.';
+      const input = buildHelpInput(
+        {
+          kind: 'HINT',
+          hintLevel,
+          context: {
+            ...prepared.context,
+            statement: 'Indica si el entero puede agruparse en parejas.',
+            code: 'module.exports.solve = n => n / 2 === 0;',
+            diagnosisCode: 'FAILED_TEST',
+          },
+          chunks: [{ ...prepared.chunks[0], text: passage }],
+        },
+        config.tokenizer,
+      );
+      const output = {
+        ...candidate,
+        diagnosis_code: 'FAILED_TEST',
+        explanation,
+        hint,
+      };
+      const verdict = {
+        verdict: 'ACCEPT',
+        reason: 'SUPPORTED',
+        source_refs: output.source_refs,
+      };
+      const transport = jest
+        .fn()
+        .mockResolvedValueOnce(response(output))
+        .mockResolvedValueOnce(response(verdict));
+      const adapter = new AzureHelpAdapter(config, transport);
+      const generated = await adapter.generate(input, signal());
+      await adapter.verify(input, generated.candidate, signal());
+      const [generation, review] = transport.mock.calls.map(
+        ([, init]) => JSON.parse(init.body).messages,
+      );
+      expect(generation[0].content).toMatch(generationRule);
+      expect(review[0].content).toMatch(reviewRule);
+      expect(
+        [generation[0].content, review[0].content].join(' '),
+      ).not.toContain('n % 2');
+      expect(JSON.parse(generation[1].content).chunks[0].text).toEqual(passage);
+      expect(JSON.parse(review[1].content)).toEqual({
+        context: input,
+        candidate: output,
+      });
     },
   );
   test('a provider violating the FEEDBACK empty-hint enum is rejected without repair or retry', async () => {

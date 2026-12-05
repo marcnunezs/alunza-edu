@@ -336,6 +336,89 @@ test('E2E-02 · la cita autorizada orienta un reintento y conserva el diagnósti
   expect(after[1].id).toBe(fixed.data.attemptId);
 }, 120000);
 
+test('one hint admission replaces a confirmed prescribed edit with a reviewed second generation', async () => {
+  const source = await upload();
+  const attemptId = await attempt();
+  setHelpFault({ attemptId, scenario: 'prescribed-edit-once' });
+
+  // Only this admission posts a help request. Polling and source reads are GETs.
+  const request = await requestHelp(attemptId);
+  const feedback = await complete(request);
+  expect(feedback.hintLevel).toBe(1);
+  expect(feedback.help.status).toBe('SUPPORTED');
+  expect(feedback.help.hint).not.toContain('Debes usar return');
+  expect(feedback.help.source_refs).toHaveLength(1);
+  const [ref] = feedback.help.source_refs;
+  expect(ref.source_version_id).toBe(source.activeVersion.id);
+  const citation = await api(
+    `/feedback/${feedback.id}/sources/${ref.chunk_id}`,
+  );
+  expect(citation.status).toBe(200);
+  expect(citation.data.versionId).toBe(source.activeVersion.id);
+
+  const requests = await pool.query(
+    'SELECT id, hint_level FROM app.feedback_requests WHERE attempt_id=$1',
+    [attemptId],
+  );
+  expect(requests.rows).toEqual([{ id: request.data.id, hint_level: 1 }]);
+  expect((await history(attemptId)).items).toHaveLength(1);
+  const calls = await pool.query(
+    `SELECT phase, content_round, content_rejection, result
+     FROM app_private.help_calls
+     WHERE request_id=$1 AND phase IN ('GENERATION','REVIEW')
+     ORDER BY content_round,phase`,
+    [request.data.id],
+  );
+  expect(calls.rows).toEqual([
+    {
+      phase: 'GENERATION',
+      content_round: 1,
+      content_rejection: 'PRESCRIBED_EDIT',
+      result: expect.objectContaining({
+        failure: 'INVALID_OUTPUT',
+        rejectionReason: 'PRESCRIBED_EDIT',
+      }),
+    },
+    {
+      phase: 'GENERATION',
+      content_round: 2,
+      content_rejection: null,
+      result: expect.objectContaining({ candidate: feedback.help }),
+    },
+    {
+      phase: 'REVIEW',
+      content_round: 2,
+      content_rejection: null,
+      result: expect.objectContaining({
+        verification: {
+          verdict: 'ACCEPT',
+          reason: 'SUPPORTED',
+          source_refs: feedback.help.source_refs,
+        },
+      }),
+    },
+  ]);
+  const receipts = await pool.query(
+    `SELECT logical_key, input_hash, state, outcome FROM app_private.ai_call_receipts
+     WHERE help_request_id=$1
+     ORDER BY logical_key`,
+    [request.data.id],
+  );
+  expect(receipts.rows.map((item) => item.logical_key)).toEqual([
+    'EMBEDDING',
+    'GENERATION',
+    'GENERATION:content-retry',
+    'REVIEW:content-retry',
+  ]);
+  for (const receipt of receipts.rows)
+    expect(receipt).toMatchObject({ state: 'COMPLETED', outcome: 'RESPONSE' });
+  const generations = receipts.rows.filter((r) =>
+    r.logical_key.startsWith('GENERATION'),
+  );
+  expect(generations[0].input_hash).toMatch(/^[a-f0-9]{64}$/);
+  expect(generations[1].input_hash).toBe(generations[0].input_hash);
+}, 120000);
+
 test.each([
   ['embedding-unavailable', 'PROVIDER_UNAVAILABLE'],
   ['no-evidence', 'NO_EVIDENCE'],

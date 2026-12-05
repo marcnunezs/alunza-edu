@@ -20,6 +20,7 @@ const controlPath = resolve(__dirname, '../.local/help-fault-control.json');
 const scenarios = new Set([
   'generation-unavailable',
   'invalid-output',
+  'prescribed-edit-once',
   'fake-reference',
   'diagnosis-contradiction',
   'review-unavailable',

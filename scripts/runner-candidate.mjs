@@ -40,6 +40,8 @@ const generated = new Set([
   'packages/contracts/openapi.json',
 ]);
 const fixtureHashes = {
+  'fixtures/demo/scenarios/paridad-en-parejas.pdf':
+    'edcebd0c85d29133e9610d9692ca37dd7f95d92934ddfb612e86f8e5c18000f9',
   'tests/fixtures/tls/local-test-only.key':
     'f990eb7320bd44bc785caf8dc9c26f1331dc98f79dab94638ed4d422fab1ee9b',
   'tests/fixtures/tls/local-test-only.crt':
@@ -198,7 +200,9 @@ function inspectContent(path, bytes) {
   if (Object.hasOwn(fixtureHashes, path)) {
     requireCondition(
       hash(bytes) === fixtureHashes[path],
-      'TEST_TLS_FIXTURE_CHANGED',
+      path.endsWith('.pdf')
+        ? 'SCENARIO_PDF_CHANGED'
+        : 'TEST_TLS_FIXTURE_CHANGED',
     );
     return;
   }

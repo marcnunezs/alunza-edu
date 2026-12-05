@@ -18,9 +18,11 @@ module.exports = defineConfig({
     setupNodeEvents(on, config) {
       const report = process.env.ALUNZA_A11Y_REPORT;
       if (
-        !['http://127.0.0.1:3300', 'http://127.0.0.1:3360'].includes(
-          config.baseUrl,
-        ) ||
+        ![
+          'http://127.0.0.1:3300',
+          'http://127.0.0.1:3360',
+          'http://127.0.0.1:3370',
+        ].includes(config.baseUrl) ||
         !report ||
         dirname(resolve(report)) !==
           resolve(config.projectRoot, '.local/reports/entrega-accesibilidad')

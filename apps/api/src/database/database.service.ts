@@ -19,6 +19,9 @@ export class DatabaseService implements OnApplicationShutdown {
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
     this.pool = new Pool({
       connectionString: config.databaseUrl,
+      ...(config.principalAiAllocation && {
+        options: `-c alunza.principal_ai_allocation=${config.principalAiAllocation}`,
+      }),
       ssl: config.databaseSsl,
       max: 5,
       connectionTimeoutMillis: 1500,
@@ -444,6 +447,16 @@ export class DatabaseService implements OnApplicationShutdown {
                 'Selecciona un administrador o docente activo de la organización.',
             },
           ],
+        );
+      if (
+        code === '23514' &&
+        error instanceof Error &&
+        error.message === 'TUTOR_NOT_ENABLED_FOR_ATTEMPT'
+      )
+        throw new ApiError(
+          'ACTIVITY_NOT_AVAILABLE',
+          'El tutor no está habilitado para este intento. Consulta con tu profesor si el material de la actividad está listo.',
+          409,
         );
       if (code === '23503' || code === '23514')
         throw new ApiError(

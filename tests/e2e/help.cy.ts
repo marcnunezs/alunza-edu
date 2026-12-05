@@ -303,6 +303,11 @@ describe('IMP-04 · Ayuda propia y referencias con servicios reales de TEST', ()
       loadMaterial(context, title).then((source) => {
         visitAs(context.student, route(context));
         cy.get('[data-cy="attempt-help"]').should('not.exist');
+        cy.contains('a', 'Envía un intento').should(
+          'have.attr',
+          'href',
+          '#submit-attempt',
+        );
         // Attribute assertions can replace the Cypress subject with the
         // attribute value; reacquire the editor before each DOM action.
         cy.get('[data-cy="student-code"]').should('not.have.attr', 'readonly');
@@ -326,12 +331,16 @@ describe('IMP-04 · Ayuda propia y referencias con servicios reales de TEST', ()
           ({ response }) => {
             expect(response?.statusCode).to.equal(201);
             const attempt = (response!.body as { data: Attempt }).data;
+            cy.get('[data-cy="help-provider-mode"]')
+              .should('be.visible')
+              .and('contain.text', 'Modo de prueba');
             cy.get('[data-cy="request-feedback"]')
               .should('be.enabled')
               .focus()
               .should('be.focused');
             pressEnterInChrome();
             show('Explicación');
+            cy.get('[data-cy="help-detail"]').should('be.focused');
             cy.get('[data-cy="help-explanation"]').should(
               'have.text',
               'El resultado guardado se explica con el material autorizado.',
@@ -344,10 +353,11 @@ describe('IMP-04 · Ayuda propia y referencias con servicios reales de TEST', ()
               'contain.text',
               'Líneas',
             );
-            cy.get('[data-cy="help-reference-text"]').should(
-              'contain.text',
-              material,
-            );
+            cy.get('[data-cy="help-reference-text"]').should('not.be.visible');
+            cy.contains('summary', 'Leer fragmento citado').click();
+            cy.get('[data-cy="help-reference-text"]')
+              .should('be.visible')
+              .and('contain.text', material);
             history(context, attempt).then((first) => {
               const feedbackId = first.items[0]!.id;
               expect(first.capabilities.nextHintLevel).to.equal(1);

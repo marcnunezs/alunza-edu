@@ -230,11 +230,11 @@ export class MaterialsRepository {
       who.sessionId,
     );
   }
-  list(who: Actor, cls: string, q: MaterialQuery) {
+  list(who: Actor, cls: string, q: MaterialQuery, principalTutor: boolean) {
     return this.database.readAs(
       who.actorId,
       async (client) => {
-        await classAccess(client, who, cls);
+        const { role } = await classAccess(client, who, cls);
         const rows = (
           await client.query(
             `${sourceSql} WHERE s.class_id=$1 AND ($2::uuid IS NULL OR s.id>$2)
@@ -242,11 +242,22 @@ export class MaterialsRepository {
             [cls, q.cursor ?? null, q.activityId ?? null, q.limit + 1],
           )
         ).rows;
-        return pageResult(
+        const page = pageResult(
           rows.map((row) => sourceProjection(row, who.actorId)),
           q.limit,
           (row) => row.id,
         );
+        const canAttachTutorPdf =
+          principalTutor &&
+          role === 'TEACHER' &&
+          !!q.activityId &&
+          (
+            await client.query(
+              'SELECT app_private.principal_ai_can_attach_pdf($1,$2) AS allowed',
+              [cls, q.activityId],
+            )
+          ).rows[0]?.allowed === true;
+        return { ...page, canAttachTutorPdf };
       },
       who.sessionId,
     );
@@ -362,6 +373,7 @@ export class MaterialsRepository {
     activity: string | null,
     metadata: UploadMetadata,
     key: string,
+    useForActivityAi: boolean,
   ) {
     return this.database
       .writeAs(
@@ -369,7 +381,7 @@ export class MaterialsRepository {
         async (client) => {
           const row = (
             await client.query(
-              'SELECT app_private.material_reserve_upload($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) AS result',
+              'SELECT app_private.material_reserve_upload($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) AS result',
               [
                 cls,
                 activity,
@@ -383,6 +395,7 @@ export class MaterialsRepository {
                 metadata.sha256,
                 key,
                 who.requestId,
+                useForActivityAi,
               ],
             )
           ).rows[0]?.result;

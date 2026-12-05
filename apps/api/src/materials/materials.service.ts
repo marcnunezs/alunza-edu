@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { detectMaterialFormat, MaterialIngestionError } from '@alunza/ai';
-import { MATERIAL_MAX_BYTES } from '@alunza/contracts';
+import { FICTITIOUS_AZURE_PDF, MATERIAL_MAX_BYTES } from '@alunza/contracts';
 import type { Actor } from '../governance/governance.shared';
 import { ApiError } from '../http/errors';
 import { MATERIALS_STORAGE } from './materials.ports';
@@ -17,8 +17,8 @@ export class MaterialsService {
     private readonly repository: MaterialsRepository,
     @Inject(MATERIALS_STORAGE) private readonly storage: MaterialsStoragePort,
   ) {}
-  list(who: Actor, cls: string, q: MaterialQuery) {
-    return this.repository.list(who, cls, q);
+  list(who: Actor, cls: string, q: MaterialQuery, principalTutor: boolean) {
+    return this.repository.list(who, cls, q, principalTutor);
   }
   detail(who: Actor, source: string) {
     return this.repository.detail(who, source);
@@ -45,7 +45,11 @@ export class MaterialsService {
     cls: string | null,
     source: string | null,
     revision: number | null,
-    fields: { title?: string; activityId?: string },
+    fields: {
+      title?: string;
+      activityId?: string;
+      tutorUse?: typeof FICTITIOUS_AZURE_PDF;
+    },
     file: { originalname: string; buffer: Buffer; size: number } | undefined,
     key: string,
   ) {
@@ -97,6 +101,16 @@ export class MaterialsService {
         );
       throw error;
     }
+    const useForActivityAi = fields.tutorUse === FICTITIOUS_AZURE_PDF;
+    if (
+      useForActivityAi &&
+      (format !== 'PDF' || (!source && !fields.activityId))
+    )
+      throw new ApiError(
+        'VALIDATION_FAILED',
+        'El tutor con Azure requiere un PDF ficticio asociado a una actividad.',
+        422,
+      );
     const metadata = {
       fileName,
       format,
@@ -118,6 +132,7 @@ export class MaterialsService {
       fields.activityId ?? null,
       metadata,
       key,
+      useForActivityAi,
     );
     if ((reservation.responseStatus ?? 202) >= 400)
       throw new ApiError(

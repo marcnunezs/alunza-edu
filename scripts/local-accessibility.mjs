@@ -45,6 +45,9 @@ const fixture = {
     users.slice(0, 3).map((user) => [user.role, user.email]),
   ),
   editorPath: `/actividades/${snapshot.activityId}/ejercicios/${snapshot.assignmentId}`,
+  classPath: `/clases/${snapshot.classId}`,
+  attemptId: snapshot.attempts['failed-3'].attemptId,
+  feedbackId: snapshot.feedbackId,
   dashboardPath: `/clases/${snapshot.classId}/tablero`,
   auditPath: `/administracion/organizaciones/${users[0].organizationId}/auditoria`,
 };
@@ -61,7 +64,12 @@ const results = await cypress.run({
   quiet: true,
   configFile: 'tests/e2e/local-accessibility/cypress.config.cjs',
   config: { baseUrl: target.webUrl },
-  env: { a11yPassword: runtime.fixturePassword, a11yFixture: fixture },
+  env: {
+    a11yPassword: runtime.fixturePassword,
+    a11yFixture: fixture,
+    a11yApi: target.apiUrl,
+    a11yAuth: target.authUrl,
+  },
 });
 const observations = await readJson(receipt).catch(() => []);
 const cases = (results.runs ?? [])
@@ -72,7 +80,7 @@ const cases = (results.runs ?? [])
   }));
 const passed =
   !results.failures &&
-  cases.length === 3 &&
+  cases.length === 5 &&
   cases.every((t) => t.state === 'passed') &&
   observations.length === 6;
 const report = {

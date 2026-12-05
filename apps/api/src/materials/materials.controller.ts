@@ -4,6 +4,7 @@ import {
   Get,
   Headers,
   HttpCode,
+  Inject,
   Injectable,
   Param,
   Patch,
@@ -17,8 +18,8 @@ import {
 } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { z } from 'zod';
 import * as contracts from '@alunza/contracts';
+import { APP_CONFIG, type AppConfig } from '../config';
 import type { Response } from 'express';
 import type { ApiRequest } from '../http/errors';
 import { AuthGuard } from '../identity/auth.guard';
@@ -57,29 +58,43 @@ const uploadInterceptor = FileInterceptor('file', {
   limits: {
     fileSize: contracts.MATERIAL_MAX_BYTES,
     files: 1,
-    fields: 2,
-    // Busboy emits partsLimit when it reaches the threshold, including a
-    // valid final part. files/fields still enforce one file and two fields.
-    parts: 4,
+    fields: 3,
+    // Busboy emits partsLimit on reaching the threshold, including the final part.
+    parts: 5,
     fieldSize: 1000,
   },
 });
 @Controller('api/v1')
 @UseGuards(AuthGuard)
 export class MaterialsController {
-  constructor(private readonly service: MaterialsService) {}
+  constructor(
+    private readonly service: MaterialsService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
   @Get('classes/:classId/sources')
   async list(
     @Req() r: ApiRequest,
     @Param('classId') cls: string,
     @Query() q: unknown,
+    @Res({ passthrough: true }) res: Response,
   ) {
+    const { canAttachTutorPdf, ...page } = await this.service.list(
+      actor(r),
+      uuid(cls),
+      parse(materialQuerySchema, q),
+      Boolean(
+        this.config.principalAiAllocation &&
+        this.config.azureEmbeddingConfiguration &&
+        this.config.azureGenerationConfiguration,
+      ),
+    );
+    if (canAttachTutorPdf)
+      res.setHeader(
+        contracts.MATERIAL_TUTOR_HEADER,
+        contracts.FICTITIOUS_AZURE_PDF,
+      );
     return contracts.materialSourceListResponseSchema.parse({
-      ...(await this.service.list(
-        actor(r),
-        uuid(cls),
-        parse(materialQuerySchema, q),
-      )),
+      ...page,
       requestId: r.requestId,
     });
   }
@@ -170,7 +185,7 @@ export class MaterialsController {
         null,
         uuid(source),
         revision(match),
-        parse(z.strictObject({}), body),
+        parse(contracts.materialReplaceInputSchema, body),
         file,
         idempotency(key),
       ),

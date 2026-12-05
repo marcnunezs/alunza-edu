@@ -13,7 +13,7 @@ Sección 708V.
 - Abraham Retamal.
 - Marcelo Ignacio Núñez San Martín.
 
-El CAPSTONE completó el 100 % del desarrollo comprometido para su versión local en el Lenovo. La instancia de este repositorio usa datos académicos ficticios y ayuda de prueba (TEST). Las pruebas con Azure OpenAI, el cierre de los 27 requisitos y los resultados de recuperación se documentaron en el entorno de la entrega del 2 de diciembre. [Acta de entrega](docs/work/entrega-local-2026-12-02.md) · [Estado del proyecto](docs/estado-actual.md).
+El CAPSTONE completó el 100 % del desarrollo comprometido para su versión local en el Lenovo. La instancia principal usa datos académicos ficticios y admite ayuda de Azure OpenAI con el material de la clase. En una copia nueva, la ayuda funciona en modo de prueba hasta que el operador activa Azure. El panel del estudiante y `npm run principal -- status` identifican el modo en uso. [Tutor en el principal](docs/guides/desarrollo-local.md#tutor-con-azure-en-la-aplicación-principal) · [Acta de entrega del 2 de diciembre](docs/work/entrega-local-2026-12-02.md).
 
 ## Abrir la aplicación del repositorio principal
 

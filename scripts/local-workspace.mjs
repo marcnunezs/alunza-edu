@@ -23,6 +23,7 @@ import {
   readState,
   run,
   portAvailable,
+  apiEnvironment,
   redactDiagnostics,
 } from './local.mjs';
 import {
@@ -402,7 +403,7 @@ export async function prepareLocalWorkspace(profile = 'demo') {
   const ctx = localWorkspaceContext(profile);
   const lease = await reserve(ctx, 'prepare');
   try {
-    return await prepareWorkspaceSteps(ctx, {
+    const prepared = await prepareWorkspaceSteps(ctx, {
       exclusive: assertWorkspaceExclusive,
       sync: syncWorkspace,
       up,
@@ -446,6 +447,12 @@ export async function prepareLocalWorkspace(profile = 'demo') {
           preparedAt: new Date().toISOString(),
         }),
     });
+    if (
+      ctx.localReproduction &&
+      (await readJson(privatePath(ctx, 'principal-ai.json')))
+    )
+      prepared.ai = 'AZURE';
+    return prepared;
   } finally {
     await lease.release();
   }
@@ -460,7 +467,7 @@ export async function runWorkspaceServices(ctx, state, operations) {
     stage = 'supabase';
     await operations.up(ctx);
     stage = 'api';
-    api = operations.api(ctx, state);
+    api = await operations.api(ctx, state);
     await api.start(`${ctx.apiUrl}/health/ready`);
     stage = 'web';
     web = operations.web(ctx, state);
@@ -506,6 +513,10 @@ export async function startLocalWorkspace(profile = 'demo') {
   process.once('SIGINT', requestStop);
   process.once('SIGTERM', requestStop);
   try {
+    const aiMarker = ctx.localReproduction
+      ? await readJson(privatePath(ctx, 'principal-ai.json'))
+      : null;
+    if (aiMarker) session.ai = 'AZURE';
     const prepared = await readJson(privatePath(ctx, 'prepared.json'));
     if (!(await preparationMatches(ctx, prepared)))
       throw new Error(
@@ -517,12 +528,22 @@ export async function startLocalWorkspace(profile = 'demo') {
     await runWorkspaceServices(ctx, state, {
       exclusive: assertWorkspaceExclusive,
       up,
-      api: (target, runtime) =>
-        testApi(target, runtime, target.webPort, {
+      api: async (target, runtime) => {
+        const settings = {
           PRACTICE_RUNNER_PROVIDER: 'docker',
           EVALUATION_ENABLED: 'false',
           SIGNALS_WORKER_ENABLED: 'true',
-        }),
+        };
+        if (!aiMarker)
+          return testApi(target, runtime, target.webPort, settings);
+        const { principalAzureEnvironment } =
+          await import('./principal-ai.mjs');
+        return nodeService([join(root, 'apps/api/dist/main.js')], {
+          ...apiEnvironment(target, runtime),
+          ...settings,
+          ...(await principalAzureEnvironment(target, runtime, aiMarker)),
+        });
+      },
       web: (target, runtime) =>
         nodeService(
           [
@@ -546,7 +567,7 @@ export async function startLocalWorkspace(profile = 'demo') {
             profile,
             webUrl: ctx.webUrl,
             apiUrl: ctx.apiUrl,
-            ai: 'TEST_EXPLICIT',
+            ai: session.ai,
           }),
         );
       },
@@ -735,7 +756,12 @@ export async function inspectLocalWorkspace(
     apiUrl: ctx.apiUrl,
     apiReady,
     webReady,
-    ai: 'TEST_EXPLICIT',
+    ai: ownerAlive
+      ? (session?.ai ?? 'TEST_EXPLICIT')
+      : ctx.localReproduction &&
+          (await read(privatePath(ctx, 'principal-ai.json')))
+        ? 'AZURE'
+        : 'TEST_EXPLICIT',
   };
 }
 
@@ -779,6 +805,22 @@ export async function stopLocalWorkspace(profile = 'demo') {
 
 async function main() {
   const [command, ...args] = process.argv.slice(2);
+  if (
+    command === 'ai-enable' &&
+    args[0] === '--profile' &&
+    args[1] === 'reproduction'
+  ) {
+    const ctx = localReproductionContext;
+    const lease = await reserve(ctx, 'prepare');
+    try {
+      await assertWorkspaceExclusive(ctx);
+      const { enablePrincipalAi } = await import('./principal-ai.mjs');
+      console.log(JSON.stringify(await enablePrincipalAi(ctx, args.slice(2))));
+    } finally {
+      await lease.release();
+    }
+    return;
+  }
   if (args.length && (args.length !== 2 || args[0] !== '--profile'))
     throw new Error(
       'Use prepare|start|status|stop|recover|credentials [--profile demo|verification|reproduction].',

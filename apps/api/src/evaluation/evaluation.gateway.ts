@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { evaluationObservationSchema } from '@alunza/contracts';
+import { helpOutputRejectionReasonSchema } from '@alunza/ai';
 import type { EvaluationObservation } from '@alunza/contracts';
 import { EvaluationRepository } from './evaluation.repository';
 import { EVALUATION_CONFIG, EvaluationCallError } from './evaluation.types';
@@ -16,8 +17,19 @@ export class EvaluationGateway {
     private readonly repository: EvaluationRepository,
     @Inject(EVALUATION_CONFIG) private readonly config: EvaluationConfig,
   ) {}
+  private checkpoint<T>(
+    owner: EvaluationCallSpec['owner'],
+    operation: Promise<T>,
+  ) {
+    return operation.catch((error: unknown) => {
+      // Help claims can reconcile a committed receipt after a lost reply.
+      if (owner.kind === 'HELP')
+        throw new EvaluationCallError('CALL_UNCERTAIN');
+      throw error;
+    });
+  }
   canContinue(owner: EvaluationCallSpec['owner']) {
-    return this.repository.canContinue(owner);
+    return this.checkpoint(owner, this.repository.canContinue(owner));
   }
   async execute<T>(
     spec: EvaluationCallSpec,
@@ -36,7 +48,7 @@ export class EvaluationGateway {
         reservation.failure.retryAfterMs,
       );
     if (reservation.state === 'COMPLETED') {
-      if (!(await this.repository.canContinue(spec.owner)))
+      if (!(await this.canContinue(spec.owner)))
         throw new EvaluationCallError('CANCELLED');
       return reservation.result as T;
     }
@@ -68,12 +80,20 @@ export class EvaluationGateway {
               code?: unknown;
               retryable?: unknown;
               retryAfterMs?: unknown;
+              rejectionReason?: unknown;
             })
           : {};
       const code =
         typeof value.code === 'string' && /^[A-Z0-9_]{1,80}$/.test(value.code)
           ? value.code
           : 'PROVIDER_UNAVAILABLE';
+      const rejection =
+        spec.owner.kind === 'HELP' &&
+        spec.phase === 'GENERATION' &&
+        observed?.outcome === 'RESPONSE' &&
+        code === 'INVALID_OUTPUT'
+          ? helpOutputRejectionReasonSchema.safeParse(value.rejectionReason)
+          : undefined;
       const failure =
         observed &&
         (observed.outcome === 'RESPONSE' ||
@@ -81,6 +101,9 @@ export class EvaluationGateway {
           observed.requestId)
           ? {
               code,
+              ...(rejection?.success
+                ? { rejectionReason: rejection.data }
+                : {}),
               retryable:
                 (value.retryable === true || observed.retryable === true) &&
                 observed.outcome === 'ERROR',
@@ -95,28 +118,31 @@ export class EvaluationGateway {
             }
           : undefined;
       // A lost checkpoint never grants permission to issue the same call again.
-      try {
-        await this.repository.complete(
+      const recorded = await this.repository
+        .complete(
           reservation.callId,
           reservation.dispatchToken,
           undefined,
           failure,
-        );
-      } catch {
-        /* Remains DISPATCHED and therefore fenced. */
-      }
+        )
+        .catch(() => false);
+      if (!recorded && failure && spec.owner.kind === 'HELP')
+        throw new EvaluationCallError('CALL_UNCERTAIN');
       throw error;
     }
     await pending;
     if (
-      !(await this.repository.complete(
-        reservation.callId,
-        reservation.dispatchToken,
-        result,
+      !(await this.checkpoint(
+        spec.owner,
+        this.repository.complete(
+          reservation.callId,
+          reservation.dispatchToken,
+          result,
+        ),
       ))
     )
       throw new EvaluationCallError('CALL_UNCERTAIN');
-    if (!(await this.repository.canContinue(spec.owner)))
+    if (!(await this.canContinue(spec.owner)))
       throw new EvaluationCallError('CANCELLED');
     return result;
   }

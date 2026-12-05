@@ -5,6 +5,9 @@ import type { AppConfig } from '../config';
 import { HelpWorker } from './help.worker';
 import type { HelpRepository } from './help.repository';
 import type { HelpJob, HelpPhase } from './help.types';
+import { EvaluationGateway } from '../evaluation/evaluation.gateway';
+import type { EvaluationRepository } from '../evaluation/evaluation.repository';
+import type { EvaluationCallSpec } from '../evaluation/evaluation.types';
 function fixture() {
   const job: HelpJob = {
     id: randomUUID(),
@@ -59,6 +62,7 @@ function fixture() {
     prepareInput: jest.fn().mockImplementation(async (_job, input) => input),
     beginCall: jest.fn().mockResolvedValue({ state: 'DISPATCH' }),
     completeCall: jest.fn().mockResolvedValue(true),
+    authorizeContentRetry: jest.fn().mockResolvedValue(true),
     revalidate: jest.fn().mockResolvedValue(true),
     finish: jest.fn().mockResolvedValue(true),
     fail: jest.fn().mockResolvedValue(true),
@@ -102,6 +106,7 @@ function fixture() {
 test('publishes only after persisted dispatches, receipts, validation and permission check', async () => {
   const f = fixture();
   await f.worker.tick();
+  expect(f.providers.evidence.select).toHaveBeenCalledWith(f.chunks, f.context);
   expect(f.repository.beginCall.mock.calls.map((call) => call[1])).toEqual([
     'EMBEDDING',
     'GENERATION',
@@ -368,6 +373,7 @@ test('observed usage survives an invalid provider answer without storing its con
     'GENERATION',
     { failure: 'INVALID_OUTPUT', usage },
     usage,
+    1,
   );
   expect(f.repository.fail).toHaveBeenCalledWith(f.job, 'INVALID_OUTPUT');
   expect(f.providers.verification.verify).not.toHaveBeenCalled();
@@ -384,6 +390,7 @@ test('persists only the allowlisted rejection reason alongside observed usage', 
     'GENERATION',
     { failure: 'INVALID_OUTPUT', usage, rejectionReason: 'KIND_MISMATCH' },
     usage,
+    1,
   );
   expect(JSON.stringify(f.repository.completeCall.mock.calls)).not.toContain(
     'PRIVATE',
@@ -406,6 +413,7 @@ test('does not persist a forged provider string in the diagnostic field', async 
     'GENERATION',
     { failure: 'INVALID_OUTPUT', usage },
     usage,
+    1,
   );
   expect(JSON.stringify(f.repository.completeCall.mock.calls)).not.toContain(
     'PRIVATE',
@@ -430,6 +438,243 @@ test('revalidation includes context references and fences a revoked result', asy
   f.repository.revalidate.mockResolvedValue(false);
   await f.worker.tick();
   expect(f.repository.finish).not.toHaveBeenCalled();
+});
+describe('one automatic content retry within the original help request', () => {
+  const rejected = () =>
+    new HelpBoundaryError(
+      'INVALID_OUTPUT',
+      { inputTokens: 44, outputTokens: 7 },
+      'PRESCRIBED_EDIT',
+    );
+  test('a student gets the same hint level with fresh generation, one retrieval and a single publication', async () => {
+    const f = fixture();
+    f.job.kind = 'HINT';
+    f.job.hintLevel = 1;
+    const candidate = {
+      ...f.candidate,
+      hint: '¿Qué esperabas recibir en ese ejemplo?',
+    };
+    f.providers.generation.generate
+      .mockRejectedValueOnce(rejected())
+      .mockResolvedValue({ candidate });
+    const execute = jest.fn(async (_spec, invoke) => invoke());
+    const worker = new HelpWorker(
+      f.repository as unknown as HelpRepository,
+      f.factory,
+      { helpWorkerEnabled: false } as AppConfig,
+      {
+        execute,
+        canContinue: jest.fn().mockResolvedValue(true),
+      } as unknown as EvaluationGateway,
+    );
+    await worker.tick();
+    expect(
+      execute.mock.calls.map(([spec]) => [spec.phase, spec.logicalKey]),
+    ).toEqual([
+      ['EMBEDDING', 'EMBEDDING'],
+      ['GENERATION', 'GENERATION'],
+      ['GENERATION', 'GENERATION:content-retry'],
+      ['REVIEW', 'REVIEW:content-retry'],
+    ]);
+    expect(
+      execute.mock.calls.every(([spec]) => spec.owner.id === f.job.id),
+    ).toBe(true);
+    expect(f.repository.authorizeContentRetry).toHaveBeenCalledWith(
+      f.job,
+      'GENERATION',
+      'PRESCRIBED_EDIT',
+    );
+    expect(f.providers.generation.generate.mock.calls[1]![0]).toBe(
+      f.providers.generation.generate.mock.calls[0]![0],
+    );
+    expect(f.repository.finish).toHaveBeenCalledTimes(1);
+    expect(f.repository.finish).toHaveBeenCalledWith(
+      f.job,
+      candidate,
+      expect.anything(),
+    );
+    expect(f.repository.fail).not.toHaveBeenCalled();
+  });
+  test('explicit review rejection requires a newly generated and reviewed answer', async () => {
+    const f = fixture();
+    const replacement = {
+      ...f.candidate,
+      explanation: 'El intento ejecuta una comparación concreta.',
+    };
+    f.providers.generation.generate
+      .mockResolvedValueOnce({ candidate: f.candidate })
+      .mockResolvedValueOnce({ candidate: replacement });
+    f.providers.verification.verify
+      .mockResolvedValueOnce({
+        verification: {
+          verdict: 'REJECT',
+          reason: 'INVALID_HINT_LEVEL',
+          source_refs: [],
+        },
+      })
+      .mockResolvedValueOnce({ verification: f.verification });
+    await f.worker.tick();
+    expect(
+      f.repository.beginCall.mock.calls.map(([, phase, round]) => [
+        phase,
+        round,
+      ]),
+    ).toEqual([
+      ['EMBEDDING', 1],
+      ['GENERATION', 1],
+      ['REVIEW', 1],
+      ['GENERATION', 2],
+      ['REVIEW', 2],
+    ]);
+    expect(f.repository.authorizeContentRetry).toHaveBeenCalledWith(
+      f.job,
+      'REVIEW',
+      'INVALID_HINT_LEVEL',
+    );
+    expect(f.providers.verification.verify.mock.calls[1]![1]).toEqual(
+      replacement,
+    );
+    expect(f.repository.finish).toHaveBeenCalledWith(
+      f.job,
+      replacement,
+      expect.anything(),
+    );
+  });
+  test('recovers an accepted second review after its ledger commit loses its acknowledgement', async () => {
+    const f = fixture();
+    f.providers.verification.verify.mockResolvedValueOnce({
+      verification: {
+        verdict: 'REJECT',
+        reason: 'INVALID_HINT_LEVEL',
+        source_refs: [],
+      },
+    });
+    const settled = new Map<string, unknown>();
+    const ledger = {
+      reserve: jest.fn(async (spec: EvaluationCallSpec) => ({
+        state: 'DISPATCH',
+        callId: spec.logicalKey,
+        dispatchToken: 'lease',
+      })),
+      complete: jest.fn(
+        async (key: string, _token: string, result: unknown) => {
+          settled.set(key, result);
+          if (key === 'REVIEW:content-retry')
+            throw new Error('lost acknowledgement');
+          return true;
+        },
+      ),
+      canContinue: jest.fn().mockResolvedValue(true),
+    };
+    const gateway = new EvaluationGateway(
+      ledger as unknown as EvaluationRepository,
+      {
+        enabled: true,
+        operationsPort: 4401,
+      },
+    );
+    const worker = new HelpWorker(
+      f.repository as unknown as HelpRepository,
+      f.factory,
+      { helpWorkerEnabled: false } as AppConfig,
+      gateway,
+    );
+    await worker.tick();
+    expect(f.repository.finish).not.toHaveBeenCalled();
+    expect(f.repository.fail).not.toHaveBeenCalled();
+    // The next claim reconciles the provider ledger into local checkpoints.
+    f.repository.getInput.mockResolvedValue(
+      f.repository.prepareInput.mock.calls[0]![1],
+    );
+    f.repository.beginCall.mockImplementation(async (_job, phase, round) => ({
+      state: 'COMPLETED',
+      result: settled.get(round === 2 ? phase + ':content-retry' : phase),
+    }));
+    await worker.tick();
+    expect(ledger.reserve).toHaveBeenCalledTimes(5);
+    expect(f.providers.verification.verify).toHaveBeenCalledTimes(2);
+    expect(f.repository.finish).toHaveBeenCalledWith(
+      f.job,
+      f.candidate,
+      expect.anything(),
+    );
+    expect(f.repository.fail).not.toHaveBeenCalled();
+  });
+  test('two rejected generations finish once without granting or displaying a hint', async () => {
+    const f = fixture();
+    f.job.kind = 'HINT';
+    f.job.hintLevel = 2;
+    f.providers.generation.generate.mockRejectedValue(rejected());
+    await f.worker.tick();
+    expect(f.providers.generation.generate).toHaveBeenCalledTimes(2);
+    expect(f.repository.authorizeContentRetry).toHaveBeenCalledTimes(1);
+    expect(f.providers.verification.verify).not.toHaveBeenCalled();
+    expect(f.repository.fail).toHaveBeenCalledTimes(1);
+    expect(f.repository.finish).not.toHaveBeenCalled();
+  });
+  test('a recovered rejection reuses the durable result and dispatches only the second generation', async () => {
+    const f = fixture();
+    f.repository.beginCall.mockImplementation(async (_job, phase, round) =>
+      phase === 'GENERATION' && round === 1
+        ? {
+            state: 'COMPLETED',
+            result: {
+              failure: 'INVALID_OUTPUT',
+              rejectionReason: 'PRESCRIBED_EDIT',
+            },
+          }
+        : { state: 'DISPATCH' },
+    );
+    await f.worker.tick();
+    expect(f.providers.generation.generate).toHaveBeenCalledTimes(1);
+    expect(f.repository.authorizeContentRetry).toHaveBeenCalledWith(
+      f.job,
+      'GENERATION',
+      'PRESCRIBED_EDIT',
+    );
+    expect(f.repository.finish).toHaveBeenCalledTimes(1);
+  });
+  test.each(['REFUSAL', 'MODEL_MISMATCH', 'FINISH_REASON_INVALID'] as const)(
+    'a provider refusal or envelope error %s cannot start a new generation',
+    async (reason) => {
+      const f = fixture();
+      f.providers.generation.generate.mockRejectedValue(
+        new HelpBoundaryError('INVALID_OUTPUT', { inputTokens: 10 }, reason),
+      );
+      await f.worker.tick();
+      expect(f.repository.authorizeContentRetry).not.toHaveBeenCalled();
+      expect(f.providers.generation.generate).toHaveBeenCalledTimes(1);
+    },
+  );
+  test('an uncertain receipt, lost authorization or exhausted deadline cannot replay a generation', async () => {
+    for (const scenario of [
+      'uncertain',
+      'revoked',
+      'denied',
+      'deadline',
+    ] as const) {
+      const f = fixture();
+      f.providers.generation.generate.mockRejectedValue(rejected());
+      if (scenario === 'uncertain')
+        f.repository.completeCall.mockImplementation(
+          async (_job, phase) => phase !== 'GENERATION',
+        );
+      if (scenario === 'revoked')
+        f.repository.revalidate.mockResolvedValue(false);
+      if (scenario === 'denied')
+        f.repository.authorizeContentRetry.mockResolvedValue(false);
+      if (scenario === 'deadline')
+        f.job.deadlineAt = new Date(Date.now() - 10).toISOString();
+      await f.worker.tick();
+      expect(
+        f.providers.generation.generate.mock.calls.length,
+      ).toBeLessThanOrEqual(1);
+      expect(
+        f.repository.beginCall.mock.calls.some(([, , round]) => round === 2),
+      ).toBe(false);
+      expect(f.repository.finish).not.toHaveBeenCalled();
+    }
+  });
 });
 test.each(['deadline', 'lease', 'database'] as const)(
   '%s expiry aborts providers and prevents publication',

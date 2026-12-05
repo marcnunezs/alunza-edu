@@ -62,6 +62,13 @@ select ok(not app_private.material_stage_chunks(pg_temp.mjob('id'),null,pg_temp.
 select ok(not app_private.material_publish_job(pg_temp.mjob('id'),null),'MAT-06c missing token cannot publish');
 select ok(not app_private.material_fail_job(pg_temp.mjob('id'),null,'FORGED',false),'MAT-06d missing token cannot finish a job');
 select is(app_private.material_prepare_generation(pg_temp.mjob('id'),pg_temp.mjob('token'),'test-profile','synthetic',3,'extract-test','token-test',2,repeat('c',64)),0,'MAT-07 empty generation begins at checkpoint zero');
+reset role;
+select throws_ok($$select app_private.material_switch_embedding_profile('test-profile','synthetic',3,'second','different-model',4)$$,
+ '55000','EMBEDDING_PROFILE_IN_USE','maintenance cannot switch the profile while a generation is running');
+select ok(not exists(select 1 from unnest(array['anon','authenticated','service_role','alunza_app','alunza_identity']) role_name
+ where has_function_privilege(role_name,'app_private.material_switch_embedding_profile(text,text,integer,text,text,integer)','EXECUTE')),
+ 'ordinary sessions and workers cannot select the embedding profile');
+set local role alunza_app;
 select ok(app_private.material_stage_chunks(pg_temp.mjob('id'),pg_temp.mjob('token'),pg_temp.mchunk(0),'{"inputTokens":10,"model":"synthetic","requestId":"test-request"}'::jsonb),'MAT-08 complete batch and observed usage are durable');
 select throws_ok($$select app_private.material_publish_job(pg_temp.mjob('id'),pg_temp.mjob('token'))$$,'23514','INCOMPLETE_GENERATION','MAT-09 incomplete generation cannot be published');
 select is(app_private.material_prepare_generation(pg_temp.mjob('id'),pg_temp.mjob('token'),'test-profile','synthetic',3,'extract-test','token-test',2,repeat('c',64)),1,'MAT-10 retry resumes after the stored batch');
@@ -111,6 +118,27 @@ set local role alunza_app;
 select pg_temp.as_material_user(3);
 select is((select count(*)::integer from app_private.material_retrieve('84000000-0000-4000-8000-000000000001','87000000-0000-4000-8000-000000000001','test-profile',3,'[1,0,0]'::extensions.vector)),2,'MAT-19b nine closer out-of-scope chunks cannot displace authorized results');
 select ok((select bool_and(source_id=pg_temp.mid('sourceId')) from app_private.material_retrieve('84000000-0000-4000-8000-000000000001','87000000-0000-4000-8000-000000000001','test-profile',3,'[1,0,0]'::extensions.vector)),'MAT-19c source scope is filtered before distance ranking');
+reset role;
+select throws_ok($$select app_private.material_switch_embedding_profile('stale','synthetic',3,'second','different-model',3)$$,
+ 'P0001','EMBEDDING_PROFILE_CHANGED','a stale operator cannot replace a different active profile');
+select ok(app_private.material_switch_embedding_profile('test-profile','synthetic',3,'test-profile','different-model',3),
+ 'maintenance switches the exact embedding model without rewriting sources');
+select ok(not app_private.material_switch_embedding_profile('test-profile','synthetic',3,'test-profile','different-model',3),
+ 'repeating a completed switch is idempotent');
+select is((select count(*)::integer from app_private.material_embedding_profile_changes
+ where previous_profile='["test-profile","synthetic",3]'::jsonb and next_profile='["test-profile","different-model",3]'::jsonb),1,
+ 'a model change has one maintenance audit record');
+set local role alunza_app;
+select is((select count(*)::integer from app_private.material_retrieve('84000000-0000-4000-8000-000000000001','87000000-0000-4000-8000-000000000001','test-profile',3,'[1,0,0]'::extensions.vector)),0,
+ 'vectors from the old model are excluded even for matching configuration ID and dimension');
+select is(app_private.material_content(pg_temp.mid('sourceId'),pg_temp.mid('versionId'))->>'mimeType','text/plain',
+ 'a profile switch preserves access to the authorized original source');
+reset role;
+select ok(app_private.material_switch_embedding_profile('test-profile','different-model',3,'test-profile','synthetic',3),
+ 'maintenance can switch back to the original profile');
+set local role alunza_app;
+select is((select count(*)::integer from app_private.material_retrieve('84000000-0000-4000-8000-000000000001','87000000-0000-4000-8000-000000000001','test-profile',3,'[1,0,0]'::extensions.vector)),2,
+ 'the original vectors remain usable after a reversible switch without reindexing');
 reset role;
 insert into app.source_chunks (
   organization_id, source_id, source_version_id, generation_id, chunk_index,

@@ -129,6 +129,31 @@ test('the deterministic diagnosis policy invalidates only the prior Azure GENERA
 });
 
 test.each([
+  ['GENERATION', 'help-es-5', 'help-es-6'],
+  ['REVIEW', 'help-review-es-5', 'help-review-es-6'],
+])(
+  'the revised tutoring stages invalidate the Azure %s v5 identity',
+  (phase, priorVersion, currentVersion) => {
+    const policy = {
+      phase,
+      ...profiles[phase],
+      ...azure,
+      tokenizer: 'o200k_base',
+      schemaVersion: HELP_SCHEMA_VERSION,
+      promptVersion: currentVersion,
+      ...(phase === 'GENERATION' && {
+        requestPolicyVersion: HELP_GENERATION_REQUEST_POLICY_VERSION,
+      }),
+    };
+    const fingerprint = evaluationProviderFingerprint(descriptor(phase));
+    expect(fingerprint).toBe(hash(policy));
+    expect(fingerprint).not.toBe(
+      hash({ ...policy, promptVersion: priorVersion }),
+    );
+  },
+);
+
+test.each([
   { baseURL: 'https://different.openai.azure.com/openai/v1/' },
   { deployment: 'other-deployment' },
   { authMode: 'managed-identity' },

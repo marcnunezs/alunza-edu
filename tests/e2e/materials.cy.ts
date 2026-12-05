@@ -2,7 +2,11 @@
 // Auth, API, Storage and pgvector are real LAB TEST services. Only embeddings
 // use the explicitly injected deterministic test provider; this is not Azure acceptance.
 import type { Session } from '@supabase/supabase-js';
-import { errorResponseSchema } from '@alunza/contracts';
+import {
+  errorResponseSchema,
+  FICTITIOUS_AZURE_PDF,
+  MATERIAL_TUTOR_HEADER,
+} from '@alunza/contracts';
 import type {
   AcademicClass,
   Activity,
@@ -385,8 +389,65 @@ describe('Materiales oficiales de clase y actividad', () => {
         context.activities[0]!.id,
       ).then(() => ready(mdTitle));
       cy.contains('button', /^Cargar material$/).click();
+      // Cypress Author, 2026-12-03. Exercise the consent UI in TEST. These
+      // authorized GET responses simulate availability for two activities.
+      cy.intercept(
+        {
+          method: 'GET',
+          pathname: `/api/v1/classes/${context.classroom.id}/sources`,
+          query: { limit: '1' },
+        },
+        (request) =>
+          request.continue((response) => {
+            if (response.statusCode === 200)
+              response.headers[MATERIAL_TUTOR_HEADER] = FICTITIOUS_AZURE_PDF;
+          }),
+      ).as('tutorScope');
       cy.get('[role="dialog"]').within(() => {
+        const consent = '[data-cy="material-tutor-consent"]';
+        const scope = 'select[name="activityId"]';
+        cy.get(scope).select(context.activities[0]!.id);
+        cy.wait('@tutorScope');
+        cy.get(consent).should('not.be.checked').check();
+        cy.get(scope).select(context.activities[1]!.id);
+        cy.wait('@tutorScope');
+        cy.get(consent).should('not.be.checked');
+        cy.get(scope).select('');
+        cy.get(consent).should('not.exist');
         cy.get('input[name="title"]').type('Archivo no permitido');
+        cy.get('input[name="file"]').selectFile(
+          'fixtures/demo/materials/a1-funciones.pdf',
+        );
+        let failLookup: () => void;
+        const pending = new Cypress.Promise<void>((resolve) => {
+          failLookup = resolve;
+        });
+        cy.intercept(
+          {
+            method: 'GET',
+            pathname: `/api/v1/classes/${context.classroom.id}/sources`,
+            query: { limit: '1', activityId: context.activities[1]!.id },
+            times: 1,
+          },
+          (request) =>
+            pending.then(() => {
+              request.reply({ statusCode: 503, body: {} });
+            }),
+        ).as('failedTutorScope');
+        cy.get(scope).select(context.activities[1]!.id);
+        cy.contains('Comprobando si puedes usar el PDF').should('be.visible');
+        cy.contains('button', 'Cargar y procesar').should('be.disabled');
+        cy.then(() => failLookup());
+        cy.wait('@failedTutorScope');
+        cy.contains('button', 'Cargar sin habilitar el tutor de Azure').should(
+          'be.enabled',
+        );
+        cy.contains('button', 'Reintentar consulta')
+          .should('have.attr', 'type', 'button')
+          .click();
+        cy.wait('@tutorScope');
+        cy.get(consent).should('not.be.checked');
+        cy.get(scope).select('');
         cy.get('input[name="file"]').selectFile({
           contents: Cypress.Buffer.from([0, 1, 2, 3]),
           fileName: 'archivo.exe',

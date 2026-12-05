@@ -1,0 +1,28 @@
+{
+  "origen": "Ejemplos históricos de Azure observados con datos ficticios el 3 de diciembre de 2026. La instalación TEST genera su propio historial.",
+  "titulo": "Paridad en parejas",
+  "archivo": "paridad-en-parejas.pdf",
+  "sha256": "edcebd0c85d29133e9610d9692ca37dd7f95d92934ddfb612e86f8e5c18000f9",
+  "codigo": "module.exports.solve = function solve(n) { return n / 2 === 0; };",
+  "diagnostico": "FAILED_TEST",
+  "pistas": [
+    {
+      "nivel": 1,
+      "explicacion": "El código divide n por 2 y compara si el resultado es exactamente igual a 0.",
+      "pista": "¿Qué valor produces con código para n igual a 4 y qué valor esperas para decidir si es par?",
+      "pagina": 1
+    },
+    {
+      "nivel": 2,
+      "explicacion": "En tu código tienes la expresión n / 2 === 0. Esa expresión calcula el cociente de dividir n por 2 y lo compara con cero. Esto no indica si n es par, sino que verifica si la división exacta es igual a cero, cosa que solo ocurre para n igual a cero.",
+      "pista": "¿Qué valor produce la expresión n / 2 cuando n es 8? Piensa si ese valor indica si 8 es par o no.",
+      "pagina": 1
+    },
+    {
+      "nivel": 3,
+      "explicacion": "La expresión n / 2 === 0 compara el resultado de dividir n entre 2 con cero, lo que produce false para números pares mayores que 0.",
+      "pista": "Prueba a calcular n % 2 para n = 8 y para n = 9, observa qué resultado obtienes en cada caso y piensa qué significa ese resultado para determinar si n es par o no.",
+      "pagina": 1
+    }
+  ]
+}

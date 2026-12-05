@@ -218,6 +218,16 @@ function AuthorizedEditor({
             <p className="whitespace-pre-wrap break-words">
               {exercise.statement}
             </p>
+            {canEdit ? (
+              <p className="text-sm">
+                ¿Necesitas una pista?{' '}
+                <a className="underline" href="#submit-attempt">
+                  Envía un intento
+                </a>{' '}
+                para pedir al tutor una explicación o una pista con el material
+                de tu clase.
+              </p>
+            ) : null}
           </Section>
           <Section title="Pruebas visibles">
             <ul className="space-y-3">

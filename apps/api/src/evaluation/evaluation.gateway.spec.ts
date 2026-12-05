@@ -110,6 +110,47 @@ describe('durable AI dispatch gateway', () => {
       undefined,
     );
   });
+  test.each([
+    ['RESPONSE', 'PRESCRIBED_EDIT', 'PRESCRIBED_EDIT'],
+    ['RESPONSE', 'private example text', undefined],
+    ['ERROR', 'PRESCRIBED_EDIT', undefined],
+  ] as const)(
+    'retains only the typed rejection of an observed generation (%s, %s)',
+    async (outcome, rejectionReason, retained) => {
+      const { gateway, repository } = fixture();
+      await expect(
+        gateway.execute(
+          {
+            ...spec,
+            owner: { kind: 'HELP', id: 'request', token: 'lease' },
+            phase: 'GENERATION',
+          },
+          async (observe) => {
+            await observe({
+              ...event,
+              phase: 'GENERATION',
+              outcome,
+              requestId: 'provider-id',
+            });
+            throw Object.assign(new Error('provider response'), {
+              code: 'INVALID_OUTPUT',
+              rejectionReason,
+            });
+          },
+        ),
+      ).rejects.toThrow('provider response');
+      expect(repository.complete).toHaveBeenCalledWith(
+        'call',
+        'token',
+        undefined,
+        {
+          code: 'INVALID_OUTPUT',
+          retryable: false,
+          ...(retained ? { rejectionReason: retained } : {}),
+        },
+      );
+    },
+  );
   test('confirmed HTTP throttling records bounded retry metadata', async () => {
     const { repository, gateway } = fixture();
     await expect(

@@ -4,6 +4,7 @@ import {
   Get,
   Headers,
   HttpCode,
+  Inject,
   Param,
   Post,
   Query,
@@ -24,6 +25,7 @@ import {
 import { AuthGuard } from '../identity/auth.guard';
 import { HelpRepository } from './help.repository';
 import { HelpService } from './help.service';
+import { HELP_PROVIDER_MODE } from './help.ports';
 
 @Controller('api/v1')
 @UseGuards(AuthGuard)
@@ -31,6 +33,8 @@ export class HelpController {
   constructor(
     private readonly repository: HelpRepository,
     private readonly service: HelpService,
+    @Inject(HELP_PROVIDER_MODE)
+    private readonly providerMode: c.HelpProviderMode,
   ) {}
 
   @Post('attempts/:attemptId/feedback-requests')
@@ -67,16 +71,15 @@ export class HelpController {
     @Req() req: ApiRequest,
     @Param('attemptId') id: string,
     @Query() query: unknown,
+    @Res({ passthrough: true }) response: Response,
   ) {
-    return answer(
-      c.helpHistoryResponseSchema,
-      await this.repository.history(
-        actor(req),
-        uuid(id),
-        parse(c.helpHistoryQuerySchema, query),
-      ),
-      req,
+    const history = await this.repository.history(
+      actor(req),
+      uuid(id),
+      parse(c.helpHistoryQuerySchema, query),
     );
+    response.setHeader(c.HELP_PROVIDER_HEADER, this.providerMode);
+    return answer(c.helpHistoryResponseSchema, history, req);
   }
 
   @Get('feedback/:id')

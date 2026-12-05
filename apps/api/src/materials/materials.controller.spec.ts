@@ -3,17 +3,21 @@ import { Readable } from 'node:stream';
 import { of } from 'rxjs';
 import type { ExecutionContext, NestInterceptor, Type } from '@nestjs/common';
 import { INTERCEPTORS_METADATA } from '@nestjs/common/constants';
+import { FICTITIOUS_AZURE_PDF } from '@alunza/contracts';
 import { MaterialsController } from './materials.controller';
 
 test.each(['upload', 'replace'] as const)(
-  '%s accepts a file plus title and activity, preserving UTF-8 through its real interceptor',
+  '%s accepts an explicitly marked PDF, preserving UTF-8 through its real interceptor',
   async (method) => {
-    const name = 'función y parámetros.txt';
-    const text = 'La función retorna un valor.';
+    const name = 'función y parámetros.pdf';
+    const text = '%PDF-1.7\nLa función retorna un valor.';
     const data = new FormData();
     data.set('file', new Blob([text]), name);
-    data.set('title', 'Funciones');
-    data.set('activityId', 'a1becbf1-e9ed-442f-9127-176c276962fb');
+    if (method === 'upload') {
+      data.set('title', 'Funciones');
+      data.set('activityId', 'a1becbf1-e9ed-442f-9127-176c276962fb');
+    }
+    data.set('tutorUse', FICTITIOUS_AZURE_PDF);
     const wire = new Request('http://example.invalid/', {
       method: 'POST',
       body: data,
@@ -44,8 +48,11 @@ test.each(['upload', 'replace'] as const)(
     expect(request.file?.buffer).toEqual(Buffer.from(text));
     expect(request.file?.size).toBe(Buffer.byteLength(text));
     expect(request.body).toEqual({
-      title: 'Funciones',
-      activityId: 'a1becbf1-e9ed-442f-9127-176c276962fb',
+      ...(method === 'upload' && {
+        title: 'Funciones',
+        activityId: 'a1becbf1-e9ed-442f-9127-176c276962fb',
+      }),
+      tutorUse: FICTITIOUS_AZURE_PDF,
     });
   },
 );
@@ -57,6 +64,7 @@ test.each(['field', 'file'] as const)(
     data.set('file', new Blob(['Texto']), 'guía.txt');
     data.set('title', 'Funciones');
     data.set('activityId', 'a1becbf1-e9ed-442f-9127-176c276962fb');
+    data.set('tutorUse', FICTITIOUS_AZURE_PDF);
     if (extra === 'field') data.set('unexpected', 'value');
     else data.append('file', new Blob(['Otro texto']), 'otro.txt');
     const wire = new Request('http://example.invalid/', {

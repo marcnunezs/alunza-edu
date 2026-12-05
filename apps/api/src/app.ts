@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { HELP_PROVIDER_HEADER, MATERIAL_TUTOR_HEADER } from '@alunza/contracts';
 import { randomUUID } from 'node:crypto';
 import type { EmbeddingsPort } from '@alunza/ai';
 import type { HelpProviderFactory } from './help/help.ports';
@@ -317,6 +318,8 @@ export async function createApp(
       'ETag',
       'Retry-After',
       'Content-Disposition',
+      HELP_PROVIDER_HEADER,
+      MATERIAL_TUTOR_HEADER,
     ],
     credentials: false,
     maxAge: 600,

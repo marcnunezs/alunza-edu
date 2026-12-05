@@ -80,6 +80,8 @@ import { HelpRepository } from './help/help.repository';
 import { HelpWorker } from './help/help.worker';
 import {
   HELP_PROVIDER_FACTORY,
+  HELP_PROVIDER_MODE,
+  configuredHelpProviderMode,
   productionHelpFactory,
 } from './help/help.ports';
 import type { HelpProviderFactory } from './help/help.ports';
@@ -251,6 +253,10 @@ export class AppModule {
         HelpService,
         HelpWorker,
         {
+          provide: HELP_PROVIDER_MODE,
+          useValue: configuredHelpProviderMode(config, testHelpFactory),
+        },
+        {
           provide: HELP_PROVIDER_FACTORY,
           inject: [EvaluationRepository],
           useFactory: (
@@ -277,11 +283,16 @@ export class AppModule {
                 'EMBEDDING',
                 providers?.embeddings.configuration ?? { id: '', model: '' },
               );
-              const trustedHash = await evaluation.assertCalibration(
-                artifact,
-                !!testHelpFactory && config.environment === 'test',
-                embeddingProfile.fingerprint,
-              );
+              const trustedHash = config.principalAiAllocation
+                ? await evaluation.principalCalibrationHash(
+                    artifact,
+                    embeddingProfile.fingerprint,
+                  )
+                : await evaluation.assertCalibration(
+                    artifact,
+                    !!testHelpFactory && config.environment === 'test',
+                    embeddingProfile.fingerprint,
+                  );
               if (!trustedHash) return null;
               if (!testHelpFactory)
                 return productionHelpFactory(config, trustedHash)();

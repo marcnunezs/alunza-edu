@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { evaluationProviderFingerprint } from '@alunza/ai';
 import {
   assertDemoCheckState,
   assertRecoveryCheckState,
@@ -8,6 +9,7 @@ import {
   validateRestoredSnapshot,
   runRestoredDemoCheck,
   inspectDemoBindings,
+  savedHelpProviders,
   verifyPersistedDemoExport,
   demoFailureCode,
 } from '../../scripts/local-demo-check.mjs';
@@ -25,6 +27,46 @@ const state = {
   migrationUrl: 'postgresql://unused:unused@127.0.0.1:18422/postgres',
   fixturePassword: 'unused-offline-fixture',
 };
+
+test('reports only the providers evidenced for each saved feedback phase', () => {
+  const profile = { id: 'old-embedding', model: 'fixture', dimensions: 3 };
+  const embedding = {
+    phase: 'EMBEDDING',
+    provider: 'UNSPECIFIED',
+    configuration: {
+      ...profile,
+      fingerprint: evaluationProviderFingerprint({
+        phase: 'EMBEDDING',
+        provider: 'TEST',
+        profile,
+      }),
+    },
+  };
+  const azure = { phase: 'GENERATION', provider: 'AZURE' };
+  expect(savedHelpProviders([embedding, azure])).toEqual({
+    embeddings: 'TEST',
+    generation: 'AZURE',
+  });
+  expect(
+    savedHelpProviders([
+      {
+        ...embedding,
+        configuration: { ...profile, fingerprint: 'unverified' },
+      },
+      azure,
+    ]),
+  ).toEqual({
+    embeddings: 'UNVERIFIED',
+    generation: 'AZURE',
+  });
+  expect(savedHelpProviders([])).toEqual({
+    embeddings: 'UNVERIFIED',
+    generation: 'UNVERIFIED',
+  });
+  expect(
+    savedHelpProviders([azure, { ...azure, provider: 'TEST' }]).generation,
+  ).toBe('UNVERIFIED');
+});
 
 test('smoke requires DEMO identity and complete local destinations', () => {
   expect(() => assertDemoCheckState(state)).not.toThrow();

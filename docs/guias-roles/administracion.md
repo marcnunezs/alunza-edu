@@ -6,7 +6,7 @@ En **Inicio**, selecciona la **Organización** si perteneces a varias y comprueb
 
 ## Organizaciones, usuarios y roles
 
-Después de iniciar sesión, pulsa **Iniciar tutorial** en **Inicio** o en **Clases y contenido**. El recorrido te muestra dónde gestionar cursos, clases y conceptos, y te invita a localizar un cambio de permisos. Puedes salir y repetirlo en cualquier momento.
+Después de iniciar sesión, pulsa **Iniciar tutorial** en **Inicio** o en **Clases y contenido**. En cinco pasos verás dónde revisar habilitaciones docentes, asignar la clase y elegir un concepto padre aunque aparezca en otra página. Al final practicarás cómo localizar un cambio de permisos en la auditoría. Puedes salir y repetirlo en cualquier momento.
 
 - En **Gestionar organización**, elige la institución y pulsa **Editar** para cambiar su nombre o código. **Crear organización** aparece cuando tienes una autorización de creación. Al usarla, pasas a ser la primera persona administradora de la nueva institución.
 - Para incorporar a alguien, abre **Usuarios y roles → Invitar usuario**, indica su correo, elige el rol y pulsa **Enviar invitación**. El destinatario activa el acceso al aceptar el enlace. Desde la lista de invitaciones puedes **Reenviar** o **Revocar** una invitación pendiente.

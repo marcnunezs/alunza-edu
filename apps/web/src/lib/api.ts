@@ -1,8 +1,13 @@
 import {
   auditExportResponseSchema,
   errorResponseSchema,
+  HELP_PROVIDER_HEADER,
+  MATERIAL_TUTOR_HEADER,
+  FICTITIOUS_AZURE_PDF,
+  helpProviderModeSchema,
   studentDetailItemQuerySchema,
   type AuditExportMetadata,
+  type HelpProviderMode,
 } from '@alunza/contracts';
 import type { z } from 'zod';
 
@@ -192,7 +197,13 @@ export type ApiOptions = {
   timeoutMs?: 10_000 | 45_000;
 };
 
-export type ApiResult<T> = { body: T; etag: string | null; status: number };
+export type ApiResult<T> = {
+  body: T;
+  etag: string | null;
+  status: number;
+  helpProviderMode?: HelpProviderMode;
+  canAttachTutorPdf?: boolean;
+};
 
 export async function apiRequest<T>(
   path: string,
@@ -279,8 +290,14 @@ export async function apiRequest<T>(
         [],
         true,
       );
+    const provider = response.headers.get(HELP_PROVIDER_HEADER);
+    const mode = provider && helpProviderModeSchema.safeParse(provider);
     return {
       body: parsed.data,
+      ...(mode && mode.success ? { helpProviderMode: mode.data } : {}),
+      ...(response.headers.get(MATERIAL_TUTOR_HEADER) === FICTITIOUS_AZURE_PDF
+        ? { canAttachTutorPdf: true }
+        : {}),
       etag: response.headers.get('ETag'),
       status: response.status,
     };

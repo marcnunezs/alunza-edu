@@ -480,6 +480,10 @@ export function nodeService(
 export function testApi(ctx, state, webPort = ctx.webPort, overrides = {}) {
   return nodeService([join(root, 'tests/materials-api.cjs')], {
     ...apiEnvironment(ctx, state),
+    ...(ctx.localReproduction &&
+    process.env.ALUNZA_REPRODUCTION_INSTANCE === 'paquete-paralelo'
+      ? { ALUNZA_REPRODUCTION_INSTANCE: 'paquete-paralelo' }
+      : {}),
     APP_ORIGIN: `http://127.0.0.1:${webPort}`,
     ALLOWED_ORIGINS: `http://127.0.0.1:${webPort}`,
     INVITATION_CALLBACK_URL: `http://127.0.0.1:${webPort}/acceso/invitacion`,

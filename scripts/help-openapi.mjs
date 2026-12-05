@@ -52,6 +52,14 @@ export function addHelpOpenApi(specification, operation) {
           }
         : parameter,
     );
+  history.responses[200].headers = {
+    ...history.responses[200].headers,
+    [c.HELP_PROVIDER_HEADER]: {
+      description:
+        'Proveedor configurado para solicitudes nuevas. Las ayudas guardadas conservan su origen.',
+      schema: { type: 'string', enum: c.helpProviderModeSchema.options },
+    },
+  };
   add('/feedback/{id}', 'get', 'getOwnFeedback', 'HelpFeedback').description =
     'Revalida todas las fuentes utilizadas. RAG mantiene exactamente cinco campos. Token de presentación únicamente para SUPPORTED; GET no registra entrega.';
   add(

@@ -36,6 +36,13 @@ import {
   helpStatusLabels as statusLabels,
 } from './feedback-content';
 
+const providerModeLabels = {
+  TEST: 'Modo de prueba. Las nuevas explicaciones y pistas usan respuestas de ejemplo.',
+  AZURE:
+    'Tutor con IA. Azure OpenAI recibe tu código y los fragmentos pertinentes de tu clase para preparar la respuesta. Usa solo datos ficticios en esta demo.',
+  UNAVAILABLE: 'El tutor con IA no está disponible para nuevas consultas.',
+};
+
 type HelpIntention = { key: string; input: HelpRequestInput };
 const HelpIntentions = createContext<Map<string, HelpIntention> | null>(null);
 
@@ -245,12 +252,17 @@ function SourceReference({
           <p data-cy="help-reference-locator">
             {reference.state.result.body.data.locator}
           </p>
-          <p
-            className="whitespace-pre-wrap break-words"
-            data-cy="help-reference-text"
-          >
-            {reference.state.result.body.data.text}
-          </p>
+          <details>
+            <summary className="cursor-pointer text-sm font-medium underline">
+              Leer fragmento citado
+            </summary>
+            <blockquote
+              className="mt-2 whitespace-pre-wrap break-words border-l-2 pl-3"
+              data-cy="help-reference-text"
+            >
+              {reference.state.result.body.data.text}
+            </blockquote>
+          </details>
           <ReferenceDownload
             feedbackId={feedbackId}
             reference={reference.state.result.body.data}
@@ -275,6 +287,10 @@ function PresentedFeedback({
   const accessToken = session?.access_token;
   const active = useRef<AbortController | null>(null);
   const attempted = useRef<string | null>(null);
+  const detail = useRef<HTMLElement>(null);
+  useEffect(() => {
+    detail.current?.focus();
+  }, []);
   const [ack, setAck] = useState<'pending' | 'saved' | 'error'>(
     feedback.viewedAt ? 'saved' : 'pending',
   );
@@ -357,7 +373,9 @@ function PresentedFeedback({
     );
   return (
     <article
-      className="space-y-4 rounded-lg border p-4"
+      ref={detail}
+      tabIndex={-1}
+      className="space-y-4 rounded-lg border p-4 focus-visible:outline-2 focus-visible:outline-ring"
       data-cy="help-detail"
       data-attempt-id={feedback.attemptId}
       data-feedback-id={feedback.id}
@@ -463,8 +481,10 @@ function HelpPanel({ attempt }: { attempt: Attempt }) {
       lifecycle.current.mounted = false;
     };
   }, [revision]);
-  const data =
-    history.state.status === 'ready' ? history.state.result.body.data : null;
+  const historyResult =
+    history.state.status === 'ready' ? history.state.result : null;
+  const data = historyResult?.body.data;
+  const providerMode = historyResult?.helpProviderMode;
   const requestId = data?.capabilities.pendingRequest?.id;
   const refresh = history.refresh;
   useEffect(() => {
@@ -540,8 +560,8 @@ function HelpPanel({ attempt }: { attempt: Attempt }) {
         Ayuda para el intento #{attempt.attemptNumber}
       </h3>
       <p className="text-sm">
-        La ayuda usa el código de este intento guardado. Los cambios del
-        borrador no modifican esta evidencia.
+        El tutor consulta el código que enviaste, el resultado de las pruebas y
+        el material de tu clase.
       </p>
       <LoadState state={history.state} reload={history.reload} />
       {operation.error ? <RequestError error={operation.error} /> : null}
@@ -567,6 +587,16 @@ function HelpPanel({ attempt }: { attempt: Attempt }) {
               La clase está archivada. El historial conserva el registro de las
               ayudas, pero su contenido y las nuevas solicitudes ya no están
               disponibles.
+            </p>
+          ) : caps.reason === 'TUTOR_NOT_ENABLED_FOR_ATTEMPT' ? (
+            <p className="text-sm" data-cy="help-activity-not-enabled">
+              El tutor aún no está habilitado para este intento. Consulta con tu
+              profesor si el material de la actividad está listo para usar con
+              IA. Puedes seguir practicando y consultar las ayudas guardadas.
+            </p>
+          ) : providerMode ? (
+            <p className="text-sm" data-cy="help-provider-mode">
+              {providerModeLabels[providerMode]}
             </p>
           ) : null}
           <div className="flex flex-wrap gap-3">
@@ -632,6 +662,18 @@ function HelpPanel({ attempt }: { attempt: Attempt }) {
             </p>
           ) : null}
           {pollError ? <RequestError error={pollError} /> : null}
+          {selected &&
+          !data!.items.some(
+            (item) => item.id === selected.id && !item.available,
+          ) ? (
+            <FeedbackDetail
+              key={`${revision}:${selected.id}:${selected.activation}`}
+              id={selected.id}
+              attemptId={attempt.attemptId}
+              onViewed={onViewed}
+              onUnavailable={onUnavailable}
+            />
+          ) : null}
           <Button
             variant="ghost"
             data-cy="refresh-help"
@@ -695,17 +737,6 @@ function HelpPanel({ attempt }: { attempt: Attempt }) {
             />
           </div>
         </>
-      ) : null}
-      {selected &&
-      data &&
-      !data.items.some((item) => item.id === selected.id && !item.available) ? (
-        <FeedbackDetail
-          key={`${revision}:${selected.id}:${selected.activation}`}
-          id={selected.id}
-          attemptId={attempt.attemptId}
-          onViewed={onViewed}
-          onUnavailable={onUnavailable}
-        />
       ) : null}
     </section>
   );

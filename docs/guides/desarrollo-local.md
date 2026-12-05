@@ -2,7 +2,29 @@
 
 En el repositorio principal, la aplicación de uso cotidiano emplea el perfil `reproduction` y la instancia `paquete`. Supabase y Docker asignan los datos de esta instalación a una identidad derivada de la ruta real. Deja la carpeta en su ubicación habitual para recuperar la misma historia al reiniciar.
 
-La web escucha en `http://127.0.0.1:3360`, la API en `http://127.0.0.1:4360`, Auth en el puerto 23421 y PostgreSQL en el 23422. Las copias de reproducción del mismo Lenovo comparten estos puertos, por lo que se usan por turnos. Los datos y las cuentas son ficticios. El proveedor TEST genera las ayudas de esta demo. Las campañas previas con Azure y la DEMO del laboratorio conservan su estado en las copias que las ejecutaron.
+La web escucha en `http://127.0.0.1:3360`, la API en `http://127.0.0.1:4360`, Auth en el puerto 23421 y PostgreSQL en el 23422. Las copias de reproducción del Lenovo comparten estos puertos y se usan por turnos. Las instalaciones nuevas arrancan con el proveedor de pruebas. En el principal se puede activar Azure para los datos ficticios y conservar sus cuentas, actividades e historial. `npm run principal -- status` indica el proveedor de la sesión.
+
+## Tutor con Azure en la aplicación principal
+
+Tras activar Azure, el arranque cotidiano sigue siendo `npm run principal -- start`. El estudiante entra en el puerto 3360, abre un ejercicio habilitado, envía un intento y pide una explicación o una pista. Si el intento tiene una explicación simulada y está habilitado, **Pedir explicación** permite generar su primera explicación con Azure. **Historial de ayudas** conserva ambas. Reabrir una ayuda guardada o volver a pedir una explicación que ya tiene respaldo de Azure evita un nuevo cargo.
+
+La activación conserva las seis fuentes ficticias iniciales, las actividades de la demo y las cuentas ficticias habilitadas de cada clase. Para una actividad nueva, su profesor puede cargar un PDF con texto y autorizar el envío de esa versión a Azure desde **Materiales → Cargar material**. Debe indicar que contiene únicamente datos ficticios y esperar a que aparezca **Disponible**. Después de publicar la actividad, un estudiante habilitado de esa clase puede entregar su código y pedir ayuda. Cada versión nueva del PDF requiere la elección del profesor. La indexación, la búsqueda, la generación y la revisión usan la misma reserva de presupuesto. Las llamadas de consumo incierto siguen contando para el tope.
+
+El buscador ordena fragmentos autorizados por similitud con el intento. En las versiones de suma y doble de A1 y B1, el material de la demo también vincula el ejercicio a la lección sobre retornos. Si la distancia por sí sola es insuficiente, solo se admite ese vínculo cuando la lección aparece primera, el texto recuperado explica el retorno y el código y el diagnóstico guardados muestran un caso al que se aplica. La revisión de Azure comprueba la explicación y su cita antes de presentarlas. La falta de evidencia suficiente se muestra al estudiante.
+
+Para los PDF que el profesor adjunta expresamente al tutor, la recuperación se acota a las versiones autorizadas y vigentes de esa actividad. Los fragmentos se ordenan por similitud con el intento. Si la distancia queda fuera del umbral previo, el buscador también comprueba si el enunciado y un fragmento comparten al menos dos términos relevantes en español. La generación y la revisión comprueban por separado si el pasaje sustenta la ayuda para el código entregado. Archivar u ocultar la fuente impide usarla en peticiones nuevas.
+
+Para reproducir la activación, prepara el principal con sus consumidores detenidos. Las bases históricas del laboratorio deben estar accesibles para la comprobación inicial de calibración y presupuesto. El asiento es único para la instalación. El descriptor y la credencial se leen de archivos privados en el servidor.
+
+```powershell
+npm run principal -- prepare
+npm run principal -- ai-enable --ledger-workspace $carpetaLaboratorio --public-env $descriptorIA --credentials $credencialIA --calibration-run $corridaCalibrada
+npm run principal -- start
+```
+
+Para actualizar una instalación local de Azure que usaba los prompts de generación y revisión en v3, v4 o v5, detén el servicio y ejecuta `npm run principal -- prepare`. Con la compilación nueva, `npm run principal -- ai-prompts` muestra si está pendiente el paso a v6. Aplica `npm run principal -- ai-prompts --apply` antes de `npm run principal -- start`. La operación conserva la asignación, las tarifas, los recibos y el índice del PDF. Una primera activación con la compilación nueva ya utiliza los prompts v6.
+
+Con el servicio listo, `npm run principal -- ai-index` reindexa los originales mediante las cuentas administradoras ficticias de sus organizaciones. `npm run principal -- ai-check` prueba una explicación y una pista sobre el ejercicio de suma. Estas dos operaciones pueden consumir Azure. Cada una guarda el avance para poder continuarla. El presupuesto asignado a esta instalación es de hasta USD 1 dentro del máximo acumulado de USD 5. El importe registrado se calcula con los tokens observados y la tarifa de Azure comprobada al activar.
 
 ## Primera preparación
 
@@ -45,11 +67,11 @@ npm run principal -- read
 
 Para terminar la sesión usa `npm run principal -- stop`. La base y Storage conservan sus volúmenes. Tras un cambio de código o migraciones, detén la instancia, ejecuta `prepare` y vuelve a ejecutar `start`. Si quedó un bloqueo de un controlador ya terminado, consulta `status` y utiliza `npm run principal -- recover`.
 
-| Comando de npm existente | Acción equivalente de `npm run principal --` |
-| --- | --- |
+| Comando de npm existente                                                      | Acción equivalente de `npm run principal --`    |
+| ----------------------------------------------------------------------------- | ----------------------------------------------- |
 | `local:prepare`, `local:start`, `local:status`, `local:stop`, `local:recover` | `prepare`, `start`, `status`, `stop`, `recover` |
-| `local:demo:credentials` | `credentials` |
-| `local:check`, `local:check -- --read-only` | `check`, `read` |
+| `local:demo:credentials`                                                      | `credentials`                                   |
+| `local:check`, `local:check -- --read-only`                                   | `check`, `read`                                 |
 
 Estos comandos sin perfil explícito seleccionan la reproducción del principal. `npm run local:credentials` pertenece al desarrollo DEV histórico. Para comprobar los artefactos compilados de la instancia local, ejecuta `npm run principal -- artifacts`.
 
@@ -241,17 +263,17 @@ puertos, `supabase/signing_keys.json` contiene la clave de firma y
 `.local/runtime.json` guarda las credenciales privadas generadas en el arranque.
 Los nombres y puertos están en [los destinos del laboratorio](../../scripts/local-target.mjs).
 
-| Ambiente | Proyecto y puertos | Directorio o configuración |
-| --- | --- | --- |
-| DEV | `alunza-edu-laboratorio` · 3200 / 4200 / 17421 / 17422 | Raíz del checkout. `db:migrate` genera `apps/web/.env.local`, `apps/api/.env.local` y `.local/compose.env`. |
-| DEMO | `alunza-edu-laboratorio-demo` · 3300 / 4300 / 18421 / 18422 | `.local/lab-demo-workspace`. Datos persistentes y build `apps/web/.next-local-demo`. |
-| Verificación de roles | `alunza-edu-laboratorio-verification` · 3300 / 4300 / 18421 / 18422 | `.local/lab-verification-workspace`. `local:verify` reconstruye su BD y usa `apps/web/.next-local-verification`. |
-| Verificación SUBMIT | `alunza-edu-laboratorio-submit` · 3350 / 4350 / 21421 / 21422 | `.local/lab-submit-verification-workspace`. Los ensayos de guardado y admisión reconstruyen su BD y compilan la web en un directorio temporal. |
-| LAB-EVAL | `alunza-edu-laboratorio-eval` · 3400 / 4400 / 19421 / 19422 | `.local/lab-evaluation-workspace`. La API obtiene su entorno de `.local/api-environment.json` dentro de ese directorio. El puerto 4401 es de operaciones locales. |
-| Reproducción histórica con selector fijo | `alunza-edu-laboratorio-reproduction` · 3360 / 4360 / 23421 / 23422 | `.local/lab-reproduction-workspace` en otra copia. El arranque nativo usa el build DEMO de esa copia. Compose usa `.local/compose.env` dentro del directorio del perfil. |
-| CI de GitHub | Runner Ubuntu 24.04. La integración TEST usa `alunza-edu-laboratorio-test` · 3300 / 4300 / 18421 / 18422 | `.github/workflows/foundation.yml` ejecuta `npm ci` y `npm run ci:verify`. TEST usa `.local/lab-integration-workspace`. El workflow selecciona los informes que carga como artefactos. |
-| Preview por PR | Diseño previsto en Vercel con una API y datos de prueba aislados | El [plan de operación](../../specs/11-operacion-y-despliegue.md) describe la preview propuesta. Su URL, orígenes permitidos y proyecto Supabase se fijan por destino. |
-| Preproducción y producción | Destinos previstos para web en Vercel, API en Azure Container Apps, Supabase, Vercel Sandbox y Azure OpenAI | La [guía de preproducción](../../infra/preproduction/README.md) usa `infra/preproduction/manifest.example.json` y `runtime.env.example` como plantillas. El manifiesto privado de preproducción se guarda en `.local/preproduction/manifest.json`. La publicación de producción sigue pendiente. |
+| Ambiente                                 | Proyecto y puertos                                                                                          | Directorio o configuración                                                                                                                                                                                                                                                                       |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| DEV                                      | `alunza-edu-laboratorio` · 3200 / 4200 / 17421 / 17422                                                      | Raíz del checkout. `db:migrate` genera `apps/web/.env.local`, `apps/api/.env.local` y `.local/compose.env`.                                                                                                                                                                                      |
+| DEMO                                     | `alunza-edu-laboratorio-demo` · 3300 / 4300 / 18421 / 18422                                                 | `.local/lab-demo-workspace`. Datos persistentes y build `apps/web/.next-local-demo`.                                                                                                                                                                                                             |
+| Verificación de roles                    | `alunza-edu-laboratorio-verification` · 3300 / 4300 / 18421 / 18422                                         | `.local/lab-verification-workspace`. `local:verify` reconstruye su BD y usa `apps/web/.next-local-verification`.                                                                                                                                                                                 |
+| Verificación SUBMIT                      | `alunza-edu-laboratorio-submit` · 3350 / 4350 / 21421 / 21422                                               | `.local/lab-submit-verification-workspace`. Los ensayos de guardado y admisión reconstruyen su BD y compilan la web en un directorio temporal.                                                                                                                                                   |
+| LAB-EVAL                                 | `alunza-edu-laboratorio-eval` · 3400 / 4400 / 19421 / 19422                                                 | `.local/lab-evaluation-workspace`. La API obtiene su entorno de `.local/api-environment.json` dentro de ese directorio. El puerto 4401 es de operaciones locales.                                                                                                                                |
+| Reproducción histórica con selector fijo | `alunza-edu-laboratorio-reproduction` · 3360 / 4360 / 23421 / 23422                                         | `.local/lab-reproduction-workspace` en otra copia. El arranque nativo usa el build DEMO de esa copia. Compose usa `.local/compose.env` dentro del directorio del perfil.                                                                                                                         |
+| CI de GitHub                             | Runner Ubuntu 24.04. La integración TEST usa `alunza-edu-laboratorio-test` · 3300 / 4300 / 18421 / 18422    | `.github/workflows/foundation.yml` ejecuta `npm ci` y `npm run ci:verify`. TEST usa `.local/lab-integration-workspace`. El workflow selecciona los informes que carga como artefactos.                                                                                                           |
+| Preview por PR                           | Diseño previsto en Vercel con una API y datos de prueba aislados                                            | El [plan de operación](../../specs/11-operacion-y-despliegue.md) describe la preview propuesta. Su URL, orígenes permitidos y proyecto Supabase se fijan por destino.                                                                                                                            |
+| Preproducción y producción               | Destinos previstos para web en Vercel, API en Azure Container Apps, Supabase, Vercel Sandbox y Azure OpenAI | La [guía de preproducción](../../infra/preproduction/README.md) usa `infra/preproduction/manifest.example.json` y `runtime.env.example` como plantillas. El manifiesto privado de preproducción se guarda en `.local/preproduction/manifest.json`. La publicación de producción sigue pendiente. |
 
 La web recibe las URL públicas de API y Supabase y la clave publicable del
 proyecto mediante `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_SUPABASE_URL` y

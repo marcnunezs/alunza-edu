@@ -1,5 +1,18 @@
 import { fileURLToPath } from 'node:url';
-import { classes } from './academic.mjs';
+import { classes, exercises } from './academic.mjs';
+
+// These two lessons teach arguments and return values. The fixture explicitly
+// associates them with the sum and double exercises used in each class.
+export const returnLessons = [
+  {
+    materialKey: 'a1-functions',
+    exerciseVersionIds: [exercises[0].versionId, exercises[1].versionId],
+  },
+  {
+    materialKey: 'b1-functions',
+    exerciseVersionIds: [exercises[5].versionId, exercises[6].versionId],
+  },
+];
 
 // Six fictitious teaching documents: exactly two per canonical class.
 // No uploads or provider calls happen when importing this manifest.

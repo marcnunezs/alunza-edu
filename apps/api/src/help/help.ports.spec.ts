@@ -4,12 +4,17 @@ import {
   HELP_VERIFICATION_PROMPT_VERSION,
   HELP_SCHEMA_VERSION,
   HELP_GENERATION_REQUEST_POLICY_VERSION,
+  buildHelpInput,
   TOKENIZER_VERSION,
   verifiedHelpCalibrationHash,
 } from '@alunza/ai';
 import { createHash } from 'node:crypto';
+import type { HelpContext, RetrievedChunk } from '@alunza/ai';
 import { loadConfig } from '../config';
-import { productionHelpFactory } from './help.ports';
+import {
+  configuredHelpProviderMode,
+  productionHelpFactory,
+} from './help.ports';
 const environment = {
   ENVIRONMENT: 'test',
   APP_ORIGIN: 'http://localhost:3000',
@@ -61,6 +66,238 @@ const environment = {
 const trustedHash = verifiedHelpCalibrationHash(
   environment.HELP_CALIBRATION_JSON,
 );
+describe('explicit return lesson for the sum exercise', () => {
+  const exerciseVersionId = 'a0000000-0000-4000-8000-000000000002';
+  const sourceVersionId = 'a0000000-0000-4000-8000-000000000003';
+  const binding = { exerciseVersionId, sourceVersionId };
+  const context: HelpContext = {
+    attemptId: 'a0000000-0000-4000-8000-000000000004',
+    exerciseVersionId,
+    statement: 'Implementa solve(a, b) para retornar la suma de ambos números.',
+    concepts: ['Funciones'],
+    code: 'module.exports.solve=(a,b)=>{a+b;};',
+    diagnosisCode: 'FAILED_TEST',
+    infrastructureStatus: 'OK',
+    visibleTests: [{ id: 'addition', passed: false }],
+  };
+  const chunk: RetrievedChunk = {
+    source_id: 'a0000000-0000-4000-8000-000000000005',
+    source_version_id: sourceVersionId,
+    chunk_id: 'a0000000-0000-4000-8000-000000000006',
+    locator: 'Página 1',
+    distance: 0.56,
+    text: 'La instrucción return entrega el resultado de la llamada.',
+  };
+  const policy = (bindings = [binding]) =>
+    productionHelpFactory(
+      {
+        ...loadConfig(environment),
+        principalAiAllocation: context.attemptId,
+        principalAiLessonSources: bindings,
+      },
+      trustedHash,
+    )()!.evidence;
+  test.each([
+    ['module.exports.solve=(a,b)=>{a+b;};', 'FAILED_TEST'],
+    ['module.exports.solve = (a, b) => { a + b; };', 'RUNTIME_ERROR'],
+    ['module.exports.solve=function solve(){return null;};', 'FAILED_TEST'],
+    [
+      'module.exports.solve=(left,right)=>{console.log(left+right);};',
+      'FAILED_TEST',
+    ],
+    ['module.exports.solve=(a,b)=>{const total=b+a;};', 'FAILED_TEST'],
+    ['module.exports.solve=function solve(a,b){return a+b;};', 'SUCCESS'],
+    [
+      'function solve(a,b){ return a+b; }\nmodule.exports.solve = solve;',
+      'SUCCESS',
+    ],
+    ['module.exports.solve=(left,right)=>left-(-right);', 'SUCCESS'],
+  ] as const)(
+    'returns the retrieved document for the applicable sum form %s',
+    (code, diagnosisCode) => {
+      const saved = Object.freeze({
+        ...context,
+        code,
+        diagnosisCode,
+      });
+      const result = policy().select([chunk], saved);
+      expect(result.reason).toBe('SUPPORTED');
+      expect(saved.diagnosisCode).toBe(diagnosisCode);
+      expect(result.chunks).toHaveLength(1);
+      expect(result.chunks[0]).toBe(chunk);
+    },
+  );
+  test.each([
+    { exerciseVersionId: context.attemptId },
+    { code: 'module.exports.solve=(a,b)=>{/* return null */ return a-b;};' },
+    {
+      code: 'module.exports.solve=(a,b)=>{function unused(){return null;}return a-b;};',
+    },
+    { code: 'module.exports.solve=(a,b)=>a+b;' },
+    { diagnosisCode: 'SUCCESS' as const },
+    { diagnosisCode: 'SYNTAX_ERROR' as const },
+    ...[
+      'module.exports.solve=(a,b)=>{throw new Error();};',
+      'module.exports.solve=(a,b)=>{console.log(a+b);};',
+      'module.exports.solve=(a,b)=>{const total=a+b;};',
+      'module.exports.solve=(a,b)=>null;',
+      'module.exports.solve=(a,b)=>a+b;',
+      'module.exports.solve=(n)=>{ n + 2n; };',
+      'module.exports.solve=(n)=>{ n * unknown; };',
+      'module.exports.solve=(n)=>{ n / 0; };',
+      'module.exports.solve=(n=getValue())=>{ n * 2; };',
+      'function local(n){n*2;} module.exports.solve=someOtherFunction;',
+    ].map((code) => ({ diagnosisCode: 'RUNTIME_ERROR' as const, code })),
+    {
+      diagnosisCode: 'RUNTIME_ERROR' as const,
+      infrastructureStatus: 'FAILED' as const,
+    },
+    { diagnosisCode: 'TIMEOUT' as const },
+    {
+      diagnosisCode: 'UNKNOWN' as const,
+      infrastructureStatus: 'FAILED' as const,
+    },
+  ])('abstains for an unrelated attempt %j', (change) => {
+    expect(policy().select([chunk], { ...context, ...change })).toEqual({
+      reason: 'NO_EVIDENCE',
+      chunks: [],
+    });
+  });
+  const other = {
+    ...chunk,
+    source_version_id: context.attemptId,
+    chunk_id: context.exerciseVersionId,
+  };
+  test.each([
+    ['module.exports.solve=(n)=>{ n*2; };', 'RUNTIME_ERROR'],
+    ['function doble(n){ return n+n; } module.exports.solve=doble;', 'SUCCESS'],
+    ['module.exports.solve=(n)=>n*2;', 'SUCCESS'],
+    ['module.exports.solve=(n)=>n;', 'SUCCESS'],
+  ] as const)(
+    'applies the same return lesson to another explicitly linked exercise: %s',
+    (code, diagnosisCode) => {
+      const double = {
+        ...context,
+        exerciseVersionId: context.attemptId,
+        statement: 'Devuelve el doble del argumento.',
+        code,
+        diagnosisCode,
+      };
+      expect(
+        policy([
+          { exerciseVersionId: double.exerciseVersionId, sourceVersionId },
+        ]).select([chunk], double),
+      ).toEqual({ reason: 'SUPPORTED', chunks: [chunk] });
+      expect(policy().select([chunk], double).reason).toBe('NO_EVIDENCE');
+    },
+  );
+  const irrelevant =
+    'Usa una condición para elegir la rama cuando el valor es negativo.';
+  test.each([
+    [other],
+    [{ ...chunk, text: irrelevant }],
+    [chunk, { ...other, text: irrelevant }],
+    [chunk, { ...other, distance: 0.7 }],
+    [
+      { ...other, text: irrelevant },
+      { ...chunk, distance: 0.7 },
+    ],
+  ])(
+    'abstains for a wrong source, a tie or competing evidence',
+    (...chunks) => {
+      expect(policy().select(chunks, context)).toEqual({
+        reason: 'NO_EVIDENCE',
+        chunks: [],
+      });
+    },
+  );
+  test('retains calibrated evidence and stable identities for deployments without lesson links', () => {
+    const calibrated = productionHelpFactory(
+      loadConfig(environment),
+      trustedHash,
+    )()!.evidence;
+    const withBinding = policy();
+    expect(policy([]).version).toBe(`${calibrated.version}:activity-pdf-1`);
+    expect(withBinding.version).not.toBe(calibrated.version);
+    expect(withBinding.version).toBe(policy([binding, binding]).version);
+    expect(withBinding.version).not.toBe(
+      policy([{ ...binding, sourceVersionId: context.attemptId }]).version,
+    );
+    expect(withBinding.select([{ ...other, distance: 0.03 }], context)).toEqual(
+      calibrated.select([{ ...other, distance: 0.03 }]),
+    );
+    expect(calibrated.select([chunk], context).reason).toBe('NO_EVIDENCE');
+    expect(withBinding.select([chunk]).reason).toBe('NO_EVIDENCE');
+  });
+  test('uses corroborated passages from a teacher-assigned PDF without exposing retrieval metadata to the model', () => {
+    const assigned = {
+      ...other,
+      activity_pdf: true as const,
+      topic_overlap: true,
+    };
+    const unrelated = {
+      ...chunk,
+      activity_pdf: true as const,
+      topic_overlap: false,
+    };
+    const result = policy([]).select([unrelated, assigned], context);
+    expect(result).toEqual({ reason: 'SUPPORTED', chunks: [assigned] });
+    const input = buildHelpInput({
+      context,
+      kind: 'HINT',
+      hintLevel: 1,
+      chunks: result.chunks,
+    });
+    expect(input.chunks[0]).toEqual(other);
+    expect(policy([]).select([unrelated], context).reason).toBe('NO_EVIDENCE');
+  });
+  test('requires a principal allocation, an applicable context and a single authorized retrieval scope', () => {
+    const assigned = {
+      ...other,
+      activity_pdf: true as const,
+      topic_overlap: true,
+    };
+    expect(
+      productionHelpFactory(
+        loadConfig(environment),
+        trustedHash,
+      )()!.evidence.select([assigned], context).reason,
+    ).toBe('NO_EVIDENCE');
+    expect(
+      policy([]).select([assigned, { ...chunk, distance: 0.01 }], context)
+        .reason,
+    ).toBe('NO_EVIDENCE');
+    expect(
+      policy([]).select([assigned], {
+        ...context,
+        infrastructureStatus: 'FAILED',
+        diagnosisCode: 'UNKNOWN',
+      }).reason,
+    ).toBe('NO_EVIDENCE');
+    expect(
+      policy([]).select(
+        [{ ...assigned, topic_overlap: false, distance: 0.03 }],
+        context,
+      ).reason,
+    ).toBe('SUPPORTED');
+  });
+});
+test('reports the configured tutor for new requests without invoking a provider', () => {
+  const config = loadConfig({ ...environment, HELP_WORKER_ENABLED: 'true' });
+  const testFactory = jest.fn();
+  expect(configuredHelpProviderMode(config)).toBe('AZURE');
+  expect(configuredHelpProviderMode(config, testFactory)).toBe('TEST');
+  expect(testFactory).not.toHaveBeenCalled();
+  expect(configuredHelpProviderMode({ ...config, helpCalibration: null })).toBe(
+    'UNAVAILABLE',
+  );
+  expect(
+    configuredHelpProviderMode(
+      { ...config, helpWorkerEnabled: false },
+      testFactory,
+    ),
+  ).toBe('UNAVAILABLE');
+});
 test('a prior generation request policy cannot reuse the recovery checkpoint identity', () => {
   const config = loadConfig(environment);
   const generation = config.azureGenerationConfiguration!;

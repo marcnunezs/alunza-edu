@@ -219,6 +219,17 @@ function ClassContent({
         )
       : undefined;
   const admin = membership?.role === 'ADMIN';
+  const onlyClosedOnPage =
+    membership?.role === 'STUDENT' &&
+    activities.state.status === 'ready' &&
+    activities.state.result.body.data.length > 0 &&
+    activities.state.result.body.data.every((item) => item.state === 'CLOSED');
+  // An open activity may be on a different page of the class history.
+  const published = useApiResource(
+    `/api/v1/classes/${classroom.id}/activities?state=PUBLISHED&limit=1`,
+    activityListResponseSchema,
+    onlyClosedOnPage,
+  );
   const teacher =
     membership?.role === 'TEACHER' &&
     identity.status === 'ready' &&
@@ -407,6 +418,20 @@ function ClassContent({
               <div className="space-y-4">
                 {activities.state.result.body.data.length === 0 ? (
                   <p>No hay actividades disponibles en esta clase.</p>
+                ) : null}
+                {onlyClosedOnPage &&
+                published.state.status === 'ready' &&
+                published.state.result.body.data.length === 0 ? (
+                  <p role="status">
+                    No hay actividades abiertas en esta clase. Puedes consultar
+                    las actividades cerradas.
+                  </p>
+                ) : null}
+                {onlyClosedOnPage && published.state.status === 'error' ? (
+                  <LoadState
+                    state={published.state}
+                    reload={published.reload}
+                  />
                 ) : null}
                 {activities.state.result.body.data.map((activity) => (
                   <article

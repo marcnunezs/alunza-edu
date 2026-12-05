@@ -17567,6 +17567,10 @@
               "X-Release-Id": {
                 "description": "Candidato de API; SHA Git en preproducción.",
                 "schema": { "type": "string" }
+              },
+              "X-Alunza-Material-Tutor": {
+                "description": "Disponible para el docente habilitado al consultar los materiales de una actividad de la demo Azure.",
+                "schema": { "type": "string", "enum": ["FICTITIOUS_AZURE_PDF"] }
               }
             },
             "content": {
@@ -18234,6 +18238,11 @@
                 "required": ["file", "title"],
                 "properties": {
                   "file": { "type": "string", "format": "binary" },
+                  "tutorUse": {
+                    "type": "string",
+                    "enum": ["FICTITIOUS_AZURE_PDF"],
+                    "description": "El docente declara ficticio el PDF y autoriza enviar su texto a Azure OpenAI para el tutor de esta actividad. En una carga nueva requiere activityId. Cada versión tiene su propia autorización."
+                  },
                   "title": {
                     "type": "string",
                     "minLength": 1,
@@ -19600,7 +19609,12 @@
                 "additionalProperties": false,
                 "required": ["file"],
                 "properties": {
-                  "file": { "type": "string", "format": "binary" }
+                  "file": { "type": "string", "format": "binary" },
+                  "tutorUse": {
+                    "type": "string",
+                    "enum": ["FICTITIOUS_AZURE_PDF"],
+                    "description": "El docente declara ficticio el PDF y autoriza enviar su texto a Azure OpenAI para el tutor de esta actividad. En una carga nueva requiere activityId. Cada versión tiene su propia autorización."
+                  }
                 }
               }
             }
@@ -27936,6 +27950,13 @@
               "X-Release-Id": {
                 "description": "Candidato de API; SHA Git en preproducción.",
                 "schema": { "type": "string" }
+              },
+              "X-Alunza-Help-Provider": {
+                "description": "Proveedor configurado para solicitudes nuevas. Las ayudas guardadas conservan su origen.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["TEST", "AZURE", "UNAVAILABLE"]
+                }
               }
             },
             "content": {

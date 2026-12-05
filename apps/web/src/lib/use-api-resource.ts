@@ -19,10 +19,11 @@ export function useApiResource<T>(
   path: string,
   schema: z.ZodType<T>,
   enabled = true,
+  requestRevision = 0,
 ) {
   const { session, revision } = useSession();
   const token = session?.access_token;
-  const key = `${revision}:${path}`;
+  const key = `${revision}:${requestRevision}:${path}`;
   const [state, setState] = useState<Resource<T>>({ status: 'loading', key });
   const active = useRef<AbortController | null>(null);
   const load = useCallback(() => {

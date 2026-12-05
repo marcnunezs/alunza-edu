@@ -71,6 +71,30 @@ test('materials APIs all require authentication and document durable multipart a
     ),
   ).toBe(true);
 });
+test('a fictitious tutor PDF requires explicit version consent and an activity on creation', () => {
+  const marked = {
+    title: 'Guía',
+    activityId: randomUUID(),
+    tutorUse: c.FICTITIOUS_AZURE_PDF,
+  };
+  expect(c.materialUploadInputSchema.parse(marked)).toEqual(marked);
+  expect(
+    c.materialUploadInputSchema.safeParse({ ...marked, activityId: undefined })
+      .success,
+  ).toBe(false);
+  expect(
+    c.materialUploadInputSchema.safeParse({ ...marked, tutorUse: 'true' })
+      .success,
+  ).toBe(false);
+  expect(
+    c.materialUploadInputSchema.parse({ title: 'Apunte habitual' }),
+  ).toEqual({ title: 'Apunte habitual' });
+  expect(c.materialReplaceInputSchema.parse({})).toEqual({});
+  expect(
+    c.materialReplaceInputSchema.parse({ tutorUse: marked.tutorUse }),
+  ).toEqual({ tutorUse: marked.tutorUse });
+  expect(c.materialReplaceInputSchema.safeParse(marked).success).toBe(false);
+});
 test('operational material states do not extend the RAG result vocabulary', () => {
   for (const state of [
     'UPLOADED',

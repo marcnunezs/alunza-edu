@@ -65,6 +65,7 @@ const environmentSchema = z.object({
   INVITATION_WORKER_ENABLED: z.enum(['true', 'false']).default('false'),
   MATERIALS_WORKER_ENABLED: z.enum(['true', 'false']).default('false'),
   HELP_WORKER_ENABLED: z.enum(['true', 'false']).default('false'),
+  ALUNZA_PRINCIPAL_AI_ALLOCATION: z.uuid().optional(),
   HELP_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
   SIGNALS_WORKER_ENABLED: z.enum(['true', 'false']).default('false'),
   EVALUATION_ENABLED: z.enum(['true', 'false']).default('false'),
@@ -133,6 +134,11 @@ export interface AppConfig {
     HelpCalibrationArtifact | VerifiedHelpCalibrationArtifact | null;
   helpCalibrationCorpusHash: string | null;
   helpWorkerEnabled: boolean;
+  principalAiAllocation?: string;
+  principalAiLessonSources?: {
+    exerciseVersionId: string;
+    sourceVersionId: string;
+  }[];
   helpWorkerConcurrency: number;
   signalsWorkerEnabled: boolean;
   practiceRunnerEnabled: boolean;
@@ -183,6 +189,35 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   )
     throw new ConfigurationError(['ALUNZA_TEST_DASHBOARD_TIMINGS']);
   const local = ['local', 'test', 'evaluation'].includes(value.ENVIRONMENT);
+  if (
+    value.ALUNZA_PRINCIPAL_AI_ALLOCATION &&
+    (value.ENVIRONMENT !== 'local' ||
+      value.HOST !== '127.0.0.1' ||
+      value.PORT !== 4360 ||
+      new URL(value.DATABASE_URL).port !== '23422' ||
+      new URL(value.DATABASE_URL).hostname !== '127.0.0.1' ||
+      value.SUPABASE_JWKS_URL !==
+        'http://127.0.0.1:23421/auth/v1/.well-known/jwks.json' ||
+      value.SUPABASE_JWT_ISSUER !== 'http://127.0.0.1:23421/auth/v1')
+  )
+    throw new ConfigurationError(['ALUNZA_PRINCIPAL_AI_ALLOCATION']);
+  let principalAiLessonSources: AppConfig['principalAiLessonSources'];
+  if (env.ALUNZA_PRINCIPAL_AI_LESSON_SOURCES) {
+    try {
+      if (!value.ALUNZA_PRINCIPAL_AI_ALLOCATION) throw new Error();
+      principalAiLessonSources = z
+        .array(
+          z.strictObject({
+            exerciseVersionId: z.uuid(),
+            sourceVersionId: z.uuid(),
+          }),
+        )
+        .max(100)
+        .parse(JSON.parse(env.ALUNZA_PRINCIPAL_AI_LESSON_SOURCES));
+    } catch {
+      throw new ConfigurationError(['ALUNZA_PRINCIPAL_AI_LESSON_SOURCES']);
+    }
+  }
   const dedicatedVmProfile =
     value.PRACTICE_VM_PREPRODUCTION_PROFILE !== undefined;
   if (dedicatedVmProfile && !matchesDedicatedVmEnvironment(env))
@@ -467,6 +502,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     helpCalibration,
     helpCalibrationCorpusHash: value.HELP_CALIBRATION_CORPUS_SHA256 ?? null,
     helpWorkerEnabled: value.HELP_WORKER_ENABLED === 'true',
+    principalAiAllocation: value.ALUNZA_PRINCIPAL_AI_ALLOCATION,
+    principalAiLessonSources,
     helpWorkerConcurrency: value.HELP_WORKER_CONCURRENCY,
     signalsWorkerEnabled: value.SIGNALS_WORKER_ENABLED === 'true',
     practiceRunnerEnabled: value.PRACTICE_RUNNER_ENABLED === 'true',

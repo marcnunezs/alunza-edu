@@ -15,11 +15,8 @@ import type {
   SourceRef,
 } from '@alunza/contracts';
 import { HelpBoundaryError, validateVectors } from '@alunza/ai';
-import type {
-  EmbeddingConfiguration,
-  PreparedHelpInput,
-  RetrievedChunk,
-} from '@alunza/ai';
+import type { EmbeddingConfiguration, PreparedHelpInput } from '@alunza/ai';
+import type { HelpSearchChunk } from './help.ports';
 import { DatabaseService } from '../database/database.service';
 import type { Actor } from '../governance/governance.shared';
 import { ApiError } from '../http/errors';
@@ -162,7 +159,7 @@ export class HelpRepository {
   ) {
     validateVectors([vector], 1, config.dimensions);
     try {
-      return await this.internal<RetrievedChunk[] | null>('help_retrieve', [
+      return await this.internal<HelpSearchChunk[] | null>('help_retrieve', [
         job.id,
         job.token,
         config.id,
@@ -204,11 +201,24 @@ export class HelpRepository {
       JSON.stringify(metadata),
     ]);
   }
-  beginCall(job: HelpJob, phase: HelpPhase) {
+  authorizeContentRetry(
+    job: HelpJob,
+    rejectedPhase: 'GENERATION' | 'REVIEW',
+    reason: string,
+  ) {
+    return this.internal<boolean>('help_authorize_content_retry', [
+      job.id,
+      job.token,
+      rejectedPhase,
+      reason,
+    ]);
+  }
+  beginCall(job: HelpJob, phase: HelpPhase, round: 1 | 2 = 1) {
     return this.internal<HelpCall>('help_begin_call', [
       job.id,
       job.token,
       phase,
+      round,
     ]);
   }
   completeCall(
@@ -216,6 +226,7 @@ export class HelpRepository {
     phase: HelpPhase,
     result: unknown,
     usage?: HelpCallUsage,
+    round: 1 | 2 = 1,
   ) {
     return this.internal<boolean>('help_complete_call', [
       job.id,
@@ -223,6 +234,7 @@ export class HelpRepository {
       phase,
       JSON.stringify(result),
       usage ? JSON.stringify(usage) : null,
+      round,
     ]);
   }
   finish(job: HelpJob, rag: RagHelp, metadata: unknown) {

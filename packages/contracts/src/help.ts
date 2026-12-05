@@ -9,6 +9,9 @@ const envelope = <T extends z.ZodType>(schema: T) =>
   z.strictObject({ data: schema, requestId: id });
 
 export const helpKindSchema = z.enum(['FEEDBACK', 'HINT']);
+export const HELP_PROVIDER_HEADER = 'X-Alunza-Help-Provider';
+export const helpProviderModeSchema = z.enum(['TEST', 'AZURE', 'UNAVAILABLE']);
+export type HelpProviderMode = z.infer<typeof helpProviderModeSchema>;
 export const helpRequestInputSchema = z
   .strictObject({ kind: helpKindSchema, hintLevel: level.optional() })
   .refine((value) => value.kind === 'HINT' || value.hintLevel === undefined, {

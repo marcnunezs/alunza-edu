@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 export const MATERIAL_MAX_BYTES = 10_000_000;
+export const MATERIAL_TUTOR_HEADER = 'X-Alunza-Material-Tutor';
+export const FICTITIOUS_AZURE_PDF = 'FICTITIOUS_AZURE_PDF';
 export const materialFormatSchema = z.enum(['PDF', 'TXT', 'MARKDOWN']);
 export const materialJobStateSchema = z.enum([
   'UPLOADING',
@@ -89,10 +91,15 @@ export const materialSourceSchema = z.strictObject({
     history: z.boolean(),
   }),
 });
-export const materialUploadInputSchema = z.strictObject({
-  title,
-  activityId: id.optional(),
+export const materialReplaceInputSchema = z.strictObject({
+  tutorUse: z.literal(FICTITIOUS_AZURE_PDF).optional(),
 });
+export const materialUploadInputSchema = materialReplaceInputSchema
+  .extend({ title, activityId: id.optional() })
+  .refine((fields) => !fields.tutorUse || !!fields.activityId, {
+    path: ['activityId'],
+    message: 'Selecciona la actividad que usará este PDF en el tutor.',
+  });
 export const materialVisibilityInputSchema = z.strictObject({
   visible: z.boolean(),
 });

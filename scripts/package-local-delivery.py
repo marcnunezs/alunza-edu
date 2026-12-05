@@ -14,7 +14,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DOCUMENTS = ROOT / "Evidencias CAPSTONE/Fase 3/Evidencia de proyecto"
 OFFICE = (
-    "Alunza_Fase3_708V_Local_2026-12-02.pptx",
     "Informe Cierre del Proyecto.docx",
     "Manual de usuario.docx",
     "Plan de Pruebas.docx",
@@ -42,7 +41,13 @@ def main():
         parser.error("Se requiere el SHA-256 del manifiesto.")
 
     office_dir = args.office_dir.resolve()
-    missing = [name for name in OFFICE if not (office_dir / name).is_file()]
+    presentations = (
+        "Alunza_Fase3_708V_PPT.pptx",
+        "Alunza_Fase3_708V_Local_2026-12-02.pptx",
+    )
+    presentation = next((name for name in presentations if (office_dir / name).is_file()), presentations[0])
+    office_files = (presentation, *OFFICE)
+    missing = [name for name in office_files if not (office_dir / name).is_file()]
     if missing:
         parser.error(
             f"Faltan documentos en {office_dir}: {', '.join(missing)}. "
@@ -60,7 +65,7 @@ def main():
              for row in manifest["inventory"]}
     for name in ("manifest.json", "manifest.sha256"):
         files["candidato/" + name] = candidate / name
-    for name in OFFICE:
+    for name in office_files:
         files["CAPSTONE/" + name] = office_dir / name
     files["LEEME.md"] = candidate / "source/docs/guides/paquete-local.md"
     files["Windows/supabase-loopback.exe"] = ROOT / ".tools/supabase-loopback.exe"
@@ -91,6 +96,12 @@ def main():
             ("Reproducción y accesibilidad", "entrega-accesibilidad-reproduccion-2026-12-02.md"),
             ("Mediciones y huellas de los comprobantes", "comprobantes-entrega-local.json"),
         ]
+        for title, name in [
+            ("Integración del tutor en la aplicación principal", "2026-12-03-integracion-principal.md"),
+            ("Auditoría y demostración del instituto", "2026-12-04-demo-instituto.md"),
+        ]:
+            if f"candidato/source/docs/work/{name}" in files:
+                reports.insert(0, (title, name))
         index = Path(temporary) / "indice.md"
         lines = ["# Resultados de Alunza en el Lenovo", ""]
         for title, name in reports:

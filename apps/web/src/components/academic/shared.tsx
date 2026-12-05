@@ -66,7 +66,7 @@ export function LoadState({
     return (
       <div className="space-y-3">
         <RequestError error={state.error} />
-        <Button variant="outline" onClick={() => void reload()}>
+        <Button type="button" variant="outline" onClick={() => void reload()}>
           Reintentar consulta
         </Button>
       </div>

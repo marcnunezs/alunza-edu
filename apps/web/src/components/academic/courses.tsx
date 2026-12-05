@@ -13,7 +13,6 @@ import {
 } from '@alunza/contracts';
 import { Field, SelectField } from '@/components/identity-forms';
 import { Button } from '@/components/ui/button';
-import { useApiResource } from '@/lib/use-api-resource';
 import {
   ConfirmAction,
   LoadState,
@@ -117,8 +116,8 @@ function CourseTeachers({
   course: Course;
   done: () => unknown;
 }) {
-  const grants = useApiResource(
-    `/api/v1/courses/${course.id}/teachers?limit=100`,
+  const grants = usePagedResource(
+    `/api/v1/courses/${course.id}/teachers`,
     courseTeacherListResponseSchema,
   );
   const members = usePagedResource(
@@ -143,34 +142,39 @@ function CourseTeachers({
       <LoadState state={grants.state} reload={grants.reload} />
       <LoadState state={members.state} reload={members.reload} />
       {grants.state.status === 'ready' ? (
-        <ul className="space-y-3">
-          {grants.state.result.body.data.map((grant) => (
-            <li
-              key={grant.teacherId}
-              className="flex flex-wrap items-center gap-3"
-            >
-              <span>
-                {grant.teacherName} ·{' '}
-                {grant.enabled ? 'Habilitado' : 'Revocado'}
-              </span>
-              {grant.enabled ? (
-                <ConfirmAction
-                  label="Revocar habilitación"
-                  description={`Retirar a ${grant.teacherName} el permiso para crear nuevas clases de este curso. Sus clases existentes se conservan.`}
-                  path={`/api/v1/courses/${course.id}/teachers/${grant.teacherId}`}
-                  method="PUT"
-                  body={{ enabled: false }}
-                  schema={courseResponseSchema}
-                  etag={etagFor(course.revision)}
-                  onDone={() => {
-                    void grants.reload();
-                    void done();
-                  }}
-                />
-              ) : null}
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="space-y-3">
+            {grants.state.result.body.data.map((grant) => (
+              <li
+                key={grant.teacherId}
+                className="flex flex-wrap items-center gap-3"
+              >
+                <span>
+                  {grant.teacherName} ·{' '}
+                  {grant.enabled ? 'Habilitado' : 'Revocado'}
+                </span>
+                {grant.enabled ? (
+                  <ConfirmAction
+                    label="Revocar habilitación"
+                    description={`Retirar a ${grant.teacherName} el permiso para crear nuevas clases de este curso. Sus clases existentes se conservan.`}
+                    path={`/api/v1/courses/${course.id}/teachers/${grant.teacherId}`}
+                    method="PUT"
+                    body={{ enabled: false }}
+                    schema={courseResponseSchema}
+                    etag={etagFor(course.revision)}
+                    onDone={() => {
+                      void grants.reload();
+                      void done();
+                    }}
+                  />
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          <nav aria-label="Páginas de habilitaciones docentes">
+            {grants.pagination(grants.state.result.body.page)}
+          </nav>
+        </>
       ) : null}
       {members.state.status === 'ready' ? (
         <>
@@ -187,7 +191,9 @@ function CourseTeachers({
               </option>
             ))}
           </SelectField>
-          {members.pagination(members.state.result.body.page)}
+          <nav aria-label="Páginas de profesores para habilitar">
+            {members.pagination(members.state.result.body.page)}
+          </nav>
           <ConfirmAction
             label="Habilitar profesor"
             description="El profesor podrá crear y administrar sus propias clases de este curso."
@@ -283,7 +289,7 @@ export function Courses({ orgId }: { orgId: string }) {
                   </div>
                 ) : null}
                 {expanded === course.id && course.state === 'ACTIVE' ? (
-                  <CourseTeachers course={course} done={resource.reload} />
+                  <CourseTeachers course={course} done={resource.refresh} />
                 ) : null}
               </article>
             ))}

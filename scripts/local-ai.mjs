@@ -66,6 +66,31 @@ const publicKeys = new Set([
   'AI_GENERATION_CONFIGURATION_ID',
   'AI_GENERATION_TOKENIZER',
 ]);
+export async function readLocalAzureDescriptor(path) {
+  const provider = await readJson(resolve(path));
+  if (
+    Object.keys(provider).length !== publicKeys.size ||
+    Object.keys(provider).some(
+      (k) => !publicKeys.has(k) || typeof provider[k] !== 'string',
+    )
+  )
+    throw new Error('LOCAL_AI_INVALID_PUBLIC_DESCRIPTOR');
+  return provider;
+}
+export async function readLocalAzureCredential(path) {
+  const value = await readJson(resolve(path)).catch(() => {
+    throw new Error('LOCAL_AI_CREDENTIAL_FILE_UNREADABLE');
+  });
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Object.keys(value).length !== 1 ||
+    typeof value.AI_AZURE_API_KEY !== 'string' ||
+    !value.AI_AZURE_API_KEY
+  )
+    throw new Error('LOCAL_AI_CREDENTIAL_FORMAT');
+  return value;
+}
 export async function localAiMain(args) {
   const [action, ...rest] = args;
   const { values } = parseArgs({
@@ -149,14 +174,7 @@ export async function localAiMain(args) {
     return observed;
   }
   if (!values['public-env']) throw new Error('LOCAL_AI_PUBLIC_ENV_REQUIRED');
-  const provider = await readJson(resolve(values['public-env']));
-  if (
-    Object.keys(provider).length !== publicKeys.size ||
-    Object.keys(provider).some(
-      (k) => !publicKeys.has(k) || typeof provider[k] !== 'string',
-    )
-  )
-    throw new Error('LOCAL_AI_INVALID_PUBLIC_DESCRIPTOR');
+  const provider = await readLocalAzureDescriptor(values['public-env']);
   const state = await readState(ctx),
     planFile = join(directory, 'plan.json');
   const lock = new EvaluationJournal(join(directory, 'controller'), {});
@@ -351,13 +369,7 @@ export async function localAiMain(args) {
     if (action !== 'close') {
       if (!values.credentials)
         throw new Error('LOCAL_AI_CREDENTIAL_FILE_REQUIRED');
-      credentials = await readJson(resolve(values.credentials));
-      if (
-        Object.keys(credentials).length !== 1 ||
-        typeof credentials.AI_AZURE_API_KEY !== 'string' ||
-        !credentials.AI_AZURE_API_KEY
-      )
-        throw new Error('LOCAL_AI_CREDENTIAL_FORMAT');
+      credentials = await readLocalAzureCredential(values.credentials);
     }
     const calibrated = async (active) => {
       const artifact = await readJson(join(directory, 'calibration.json'));

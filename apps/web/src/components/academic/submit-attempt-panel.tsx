@@ -287,6 +287,7 @@ export function SubmitAttemptPanel({
         description="Se enviará el código actual y se comprobarán las pruebas requeridas. El intento se anunciará como guardado solo cuando el servidor confirme su persistencia. Cancelar conserva tu borrador."
         trigger={
           <Button
+            id="submit-attempt"
             data-cy="submit-code"
             disabled={!canSubmit || !session || operations.length >= 2}
           >

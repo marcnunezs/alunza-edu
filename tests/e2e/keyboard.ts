@@ -35,10 +35,10 @@ export function pressEnterInChrome() {
 // Native focus traversal and scrolling: no synthetic DOM keydown or .focus().
 // CDP modifiers use Shift=8: https://chromedevtools.github.io/devtools-protocol/tot/Input/#method-dispatchKeyEvent
 export function pressKeyInChrome(
-  key: 'Tab' | 'Escape' | 'ArrowRight',
+  key: 'Tab' | 'Escape' | 'ArrowRight' | 'ArrowDown',
   shift = false,
 ) {
-  const code = { Tab: 9, Escape: 27, ArrowRight: 39 }[key];
+  const code = { Tab: 9, Escape: 27, ArrowRight: 39, ArrowDown: 40 }[key];
   for (const type of ['keyDown', 'keyUp']) {
     cy.then(() =>
       Cypress.automation('remote:debugger:protocol', {

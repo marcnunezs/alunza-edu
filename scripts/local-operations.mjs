@@ -169,6 +169,33 @@ async function usageMetrics(db) {
   };
 }
 
+function phaseKey(phase, round) {
+  return round === 1 ? phase : phase + ':content-retry';
+}
+
+export function recordedHelpPhase({ receiptKeys, contentRound = 1, ...row }) {
+  const logicalKey = phaseKey(row.phase, contentRound);
+  return {
+    ...row,
+    contentRound,
+    logicalKey,
+    hasReceipt: receiptKeys.includes(logicalKey),
+  };
+}
+
+export function publicHelpReceipt({ logicalKey, ...row }) {
+  const { phase } = row;
+  const contentRound =
+    logicalKey === phase
+      ? 1
+      : phase !== 'EMBEDDING' && logicalKey === phaseKey(phase, 2)
+        ? 2
+        : null;
+  // Older diagnostic receipts can have arbitrary keys. Output only the known
+  // phase identifiers, never operator-entered text from a historical ledger.
+  return { ...row, contentRound, logicalKey: contentRound ? logicalKey : null };
+}
+
 async function traceAttempt(db, attemptId) {
   const selector = attemptId
     ? 'explicit'
@@ -207,19 +234,28 @@ async function traceAttempt(db, attemptId) {
     jobs = shown.map((h) => h.jobId);
   const calls = (
     await db.query(
-      `SELECT help_request_id AS "jobId",id AS "receiptId",provider,phase,state,outcome,attempt AS "dispatchAttempt",
+      `SELECT help_request_id AS "jobId",id AS "receiptId",provider,phase,logical_key AS "logicalKey",state,outcome,attempt AS "dispatchAttempt",
     dispatched_at AS "dispatchedAt",round(extract(epoch FROM (settled_at-dispatched_at))*1000)::float8 AS "durationMs",
     input_tokens::float8 AS "inputTokens",output_tokens::float8 AS "outputTokens"
     FROM app_private.ai_call_receipts WHERE help_request_id=ANY($1::uuid[]) ORDER BY dispatched_at DESC,id LIMIT 41`,
       [jobs],
     )
   ).rows;
-  // Legacy logical-phase markers can exist independently of the dispatch ledger.
+  // Older installations only have the first checkpoint per phase. Inspect the
+  // schema without reading the checkpoint's private response or vector.
+  const {
+    rows: [schema],
+  } = await db.query(
+    `SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='app_private.help_calls'::regclass
+     AND attname='content_round' AND NOT attisdropped) AS "hasRounds"`,
+  );
+  const roundColumn = schema.hasRounds ? 'h.content_round' : '1::integer';
   const phaseCoverage = (
     await db.query(
-      `SELECT h.request_id AS "jobId",h.phase,h.state,
-    EXISTS (SELECT 1 FROM app_private.ai_call_receipts r WHERE r.help_request_id=h.request_id AND r.phase=h.phase) AS "hasReceipt"
-    FROM app_private.help_calls h WHERE h.request_id=ANY($1::uuid[]) ORDER BY h.request_id,h.phase`,
+      `SELECT h.request_id AS "jobId",h.phase,h.state,${roundColumn} AS "contentRound",
+    ARRAY(SELECT r.logical_key FROM app_private.ai_call_receipts r WHERE r.help_request_id=h.request_id AND r.phase=h.phase
+      AND r.attempt=1 AND r.logical_key IN (h.phase,h.phase||':content-retry')) AS "receiptKeys"
+    FROM app_private.help_calls h WHERE h.request_id=ANY($1::uuid[]) ORDER BY h.request_id,h.phase,"contentRound"`,
       [jobs],
     )
   ).rows;
@@ -239,8 +275,8 @@ async function traceAttempt(db, attemptId) {
     clientEndToEndMs: null,
     help: shown,
     helpTruncated,
-    providerReceipts: calls.slice(0, 40),
-    recordedHelpPhases: phaseCoverage,
+    providerReceipts: calls.slice(0, 40).map(publicHelpReceipt),
+    recordedHelpPhases: phaseCoverage.map(recordedHelpPhase),
     receiptsTruncated: calls.length > 40,
     citedMaterialJobs: materials.slice(0, 25),
     materialJobsTruncated: materials.length > 25,

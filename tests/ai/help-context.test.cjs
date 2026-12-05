@@ -392,6 +392,193 @@ describe('persisted help context and public result boundary', () => {
         }),
       ).toThrow('INVALID_OUTPUT');
   });
+  test.each([
+    [
+      'FEEDBACK',
+      null,
+      'explanation',
+      'La expresión se calcula. Debes usar la instrucción `return` antes de ella.',
+    ],
+    ['HINT', 1, 'hint', 'Agrega return al inicio de la expresión.'],
+    ['HINT', 1, 'explanation', 'En este caso tienes que insertar return.'],
+  ])(
+    'rejects a direct edit in %s level %s field %s',
+    (kind, hintLevel, field, text) => {
+      const candidate = {
+        ...candidates[hintLevel ?? 'FEEDBACK'],
+        [field]: text,
+      };
+      expect(() =>
+        validateHelpCandidate(input({ kind, hintLevel }), candidate),
+      ).toThrow(
+        expect.objectContaining({
+          code: 'INVALID_OUTPUT',
+          rejectionReason: 'PRESCRIBED_EDIT',
+        }),
+      );
+    },
+  );
+  test('permits describing return and a question that leaves the change to the student', () => {
+    const answer = {
+      ...candidates[1],
+      explanation:
+        'Tu función calcula el doble. La fuente usa return para explicar cómo recibe un valor quien llama.',
+      hint: 'Si sigues el cálculo hasta el final, ¿qué recibe quien llamó a doble?',
+    };
+    expect(
+      validateHelpCandidate(input({ kind: 'HINT', hintLevel: 1 }), answer),
+    ).toEqual(answer);
+  });
+  describe('first hints about a submitted expression', () => {
+    const prepare = (
+      hintLevel,
+      code = 'function solve(n) { return n / 2 === 0; }',
+    ) => input({ context: { ...context, code }, kind: 'HINT', hintLevel });
+    test.each([
+      ['hint', 'Compara n / 2 con n % 2. ¿Cuándo vale cero?'],
+      ['explanation', 'El operador módulo calcula lo que sobra.'],
+      ['explanation', '¿Qué pasa si pruebas el signo de porcentaje?'],
+      ['hint', 'Considera el operador de residuo.'],
+      [
+        'hint',
+        '¿Qué resultado da al evaluar n módulo 2 para el número 4 y para el número 5?',
+      ],
+      ['explanation', 'Piensa en ocho módulo dos y en nueve módulo dos.'],
+      ['hint', '¿Qué representa `numero mod divisor`?'],
+      ['hint', '¿Qué es el resto de dividir el número entre dos?'],
+      ['hint', '¿Qué observarías con `n && 2`?'],
+    ])(
+      'rejects a new operator in %s even when framed as a question or a definition',
+      (field, text) => {
+        expect(() =>
+          validateHelpCandidate(prepare(1), {
+            ...candidates[1],
+            [field]: text,
+          }),
+        ).toThrow(
+          expect.objectContaining({ rejectionReason: 'PRESCRIBED_EDIT' }),
+        );
+      },
+    );
+    test.each([
+      [
+        1,
+        'hint',
+        '¿Qué esperas para ocho fichas? ¿Cómo cambiaría tu función? Intenta predecir qué valor comparar con cero.',
+      ],
+      [1, 'hint', '¿Cómo cambiarías tu condición para comprobar cuánto sobra?'],
+      [
+        1,
+        'explanation',
+        'Para decidirlo debes fijarte en cuánto sobra y compararlo con cero.',
+      ],
+      [
+        2,
+        'hint',
+        'Tu expresión usa n / 2. ¿Qué representa n % 2 con ocho fichas?',
+      ],
+      [2, 'explanation', 'Explora el operador de residuo para esas entradas.'],
+    ])('keeps a repair out of stage %i (%s)', (level, field, text) => {
+      expect(() =>
+        validateHelpCandidate(prepare(level), {
+          ...candidates[level],
+          [field]: text,
+        }),
+      ).toThrow(
+        expect.objectContaining({ rejectionReason: 'PRESCRIBED_EDIT' }),
+      );
+    });
+    test('a mention in submitted comments or strings does not make an operator part of the calculation', () => {
+      const code =
+        'function solve(n) { /* n % 2 */ const label = "%"; return n / 2 === 0; }';
+      expect(() =>
+        validateHelpCandidate(prepare(1, code), {
+          ...candidates[1],
+          hint: '¿Qué observarías con n % 2?',
+        }),
+      ).toThrow(
+        expect.objectContaining({ rejectionReason: 'PRESCRIBED_EDIT' }),
+      );
+    });
+    test.each([
+      'Puedes hacer el dibujo con el módulo 2 del curso. ¿Qué observas?',
+      'Tu programa carga un módulo ES. ¿Qué ocurre al llamarlo con cuatro?',
+      'El módulo calcula las calificaciones. ¿Qué resultado esperas?',
+    ])(
+      'keeps ordinary educational and JavaScript uses of módulo: %s',
+      (hint) => {
+        expect(
+          validateHelpCandidate(prepare(1), { ...candidates[1], hint }).hint,
+        ).toBe(hint);
+      },
+    );
+    test('allows conceptual language, an observed expression, and a partial experiment at level three', () => {
+      const conceptual = {
+        ...candidates[1],
+        explanation: 'Tu comparación pregunta si la mitad es cero.',
+        hint: 'Forma parejas con ocho y con nueve fichas. ¿Qué cambia al añadir la última ficha?',
+      };
+      const observed = {
+        ...conceptual,
+        hint: '¿Qué valor obtienes con `n / 2` cuando usas ocho fichas?',
+      };
+      const partial = {
+        ...candidates[3],
+        hint: 'Anota n % 2 para dos entradas consecutivas y compara los resultados.',
+      };
+      for (const [level, candidate] of [
+        [1, conceptual],
+        [1, observed],
+        [3, partial],
+      ])
+        expect(validateHelpCandidate(prepare(level), candidate)).toEqual(
+          candidate,
+        );
+    });
+    test('keeps the third-level observation separate from the experiment and its interpretation', () => {
+      const candidate = {
+        ...candidates[3],
+        hint: 'Prueba n % 2 con dos entradas y anota sus valores.',
+      };
+      for (const explanation of [
+        'Tu comparación usa n / 2. Comprobar si sobra cero te dice si es par.',
+        'Tu comparación usa n / 2, pero el operador de residuo diría si es par.',
+      ])
+        expect(() =>
+          validateHelpCandidate(prepare(3), { ...candidate, explanation }),
+        ).toThrow(
+          expect.objectContaining({ rejectionReason: 'PRESCRIBED_EDIT' }),
+        );
+      const observation = 'Tu comparación con 0 usa n / 2.';
+      expect(
+        validateHelpCandidate(prepare(3), {
+          ...candidate,
+          explanation: observation,
+        }).explanation,
+      ).toBe(observation);
+    });
+  });
+  test('leaves short technical phrases and a quoted passage with an original explanation for independent review', () => {
+    for (const explanation of [
+      'La sentencia return devuelve el valor al llamador.',
+      `En doble, la multiplicación se calcula y luego se descarta. El apunte lo explica así: ${chunk.text}`,
+    ]) {
+      const candidate = { ...candidates.FEEDBACK, explanation };
+      expect(validateHelpCandidate(input(), candidate)).toEqual(candidate);
+    }
+  });
+  test('detects a hint when both visible fields are extracts, preserving hints that apply the concept', () => {
+    const prepared = input({ kind: 'HINT', hintLevel: 2 });
+    const [explanation, remainder] = chunk.text.split('. ');
+    const copied = { ...candidates[2], explanation, hint: remainder };
+    expect(() => validateHelpCandidate(prepared, copied)).toThrow(
+      'INVALID_OUTPUT',
+    );
+    expect(
+      validateHelpCandidate(prepared, { ...copied, hint: candidates[2].hint })
+        .hint,
+    ).toBe(candidates[2].hint);
+  });
   test('review ACCEPT requires exact candidate refs and valid verdict/reason semantics', () => {
     const accepted = {
       verdict: 'ACCEPT',

@@ -70,31 +70,38 @@ export const localVerificationTarget = target({
 // volumes or the signing state of an earlier rehearsal on the same laptop.
 const selectedInstance =
   process.env.ALUNZA_REPRODUCTION_INSTANCE ?? 'reproduction';
-if (!['reproduction', 'entrega', 'paquete'].includes(selectedInstance))
+if (
+  !['reproduction', 'entrega', 'paquete', 'paquete-paralelo'].includes(
+    selectedInstance,
+  )
+)
   throw new Error('LOCAL_REPRODUCTION_INSTANCE_INVALID');
-// Every unpacked delivery needs its own signing state and durable volumes.
-// Its fixed ports still allow only one reproduction to serve at a time.
-function packageInstance() {
+// A second installation on this host has its own ports, network and volumes.
+const parallelPackage = selectedInstance === 'paquete-paralelo';
+function packageInstance(prefix) {
   const path = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
   const canonical = process.platform === 'win32' ? path.toLowerCase() : path;
   return (
-    'pkg-' + createHash('sha256').update(canonical).digest('hex').slice(0, 12)
+    prefix + createHash('sha256').update(canonical).digest('hex').slice(0, 12)
   );
 }
-const reproductionInstance =
-  selectedInstance === 'paquete' ? packageInstance() : selectedInstance;
+const reproductionInstance = parallelPackage
+  ? packageInstance('zip-')
+  : selectedInstance === 'paquete'
+    ? packageInstance('pkg-')
+    : selectedInstance;
 export const localReproductionTarget = target({
   test: true,
   localReproduction: true,
   projectId: `alunza-edu-laboratorio-${reproductionInstance}`,
   networkName: `alunza-laboratorio-${reproductionInstance}-local`,
-  apiPort: 4360,
-  webPort: 3360,
-  authPort: 23421,
-  dbPort: 23422,
-  shadowPort: 23420,
-  studioPort: 23423,
-  mailPort: 23424,
+  apiPort: parallelPackage ? 4370 : 4360,
+  webPort: parallelPackage ? 3370 : 3360,
+  authPort: parallelPackage ? 27421 : 23421,
+  dbPort: parallelPackage ? 27422 : 23422,
+  shadowPort: parallelPackage ? 27420 : 23420,
+  studioPort: parallelPackage ? 27423 : 23423,
+  mailPort: parallelPackage ? 27424 : 23424,
 });
 export const evaluationTarget = target({
   test: false,

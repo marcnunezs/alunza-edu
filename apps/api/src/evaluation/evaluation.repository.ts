@@ -3,6 +3,7 @@ import type {
   EmbeddingConfiguration,
   RetrievedChunk,
   HelpCalibrationBinding,
+  HelpOutputRejectionReason,
 } from '@alunza/ai';
 import {
   validateVectors,
@@ -68,7 +69,12 @@ export class EvaluationRepository {
     callId: string,
     token: string,
     result: unknown,
-    failure?: { code: string; retryable: boolean; retryAfterMs?: number },
+    failure?: {
+      code: string;
+      retryable: boolean;
+      retryAfterMs?: number;
+      rejectionReason?: HelpOutputRejectionReason;
+    },
   ) {
     return this.call<boolean>('evaluation_complete', [
       callId,
@@ -246,6 +252,12 @@ export class EvaluationRepository {
       JSON.stringify(artifact),
       allowTest,
       embeddingFingerprint ?? null,
+    ]);
+  }
+  principalCalibrationHash(artifact: unknown, fingerprint: string) {
+    return this.call<string | null>('principal_ai_calibration_hash', [
+      JSON.stringify(artifact),
+      fingerprint,
     ]);
   }
   canContinue(owner: EvaluationOwner) {

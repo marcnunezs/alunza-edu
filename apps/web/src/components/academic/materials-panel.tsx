@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import {
+  FICTITIOUS_AZURE_PDF,
   MATERIAL_MAX_BYTES,
   materialArchiveInputSchema,
   materialChunkListResponseSchema,
@@ -16,6 +17,7 @@ import {
   type MaterialVersion,
 } from '@alunza/contracts';
 import { apiDownloadSource, asApiError, ApiError } from '@/lib/api';
+import { useApiResource } from '@/lib/use-api-resource';
 import { useSession } from '@/components/session-provider';
 import {
   Field,
@@ -134,15 +136,18 @@ function UploadMaterial({
   classId,
   activityId,
   source,
+  canAttachTutorPdf: panelAllowsTutorPdf,
   done,
 }: {
   classId: string;
   activityId?: string;
   source?: MaterialSource;
+  canAttachTutorPdf?: boolean;
   done: () => unknown;
 }) {
   const [open, setOpen] = useState(false);
   const [fileError, setFileError] = useState<ApiError | null>(null);
+  const [scopeRevision, setScopeRevision] = useState(0);
   const [selectedScope, setSelectedScope] = useState<{
     id: string;
     title: string;
@@ -153,6 +158,32 @@ function UploadMaterial({
     materialScopeListResponseSchema,
     open && !activityId && !source,
   );
+  const tutorActivityId = source?.activityId ?? activityId ?? selectedScope?.id;
+  const checkTutorScope =
+    open && !!tutorActivityId && panelAllowsTutorPdf === undefined;
+  const tutorScope = useApiResource(
+    `/api/v1/classes/${classId}/sources?activityId=${encodeURIComponent(tutorActivityId ?? '')}&limit=1`,
+    materialSourceListResponseSchema,
+    checkTutorScope,
+    scopeRevision,
+  );
+  const canAttachTutorPdf =
+    panelAllowsTutorPdf ??
+    (checkTutorScope &&
+      tutorScope.state.status === 'ready' &&
+      tutorScope.state.result.canAttachTutorPdf === true);
+  const checkingTutor =
+    checkTutorScope && tutorScope.state.status === 'loading';
+  const tutorCheckFailed =
+    checkTutorScope && tutorScope.state.status === 'error';
+  const [previousConsent, setPreviousConsent] = useState(false);
+  const ordinaryUpload =
+    tutorCheckFailed || (previousConsent && !canAttachTutorPdf);
+  const submitDisabled =
+    operation.pending ||
+    (!operation.unresolved &&
+      (checkingTutor ||
+        (!source && !activityId && scopes.state.status !== 'ready')));
   const label = source ? 'Subir nueva versión' : 'Cargar material';
   return (
     <FormDialog
@@ -164,13 +195,22 @@ function UploadMaterial({
       }
       trigger={<Button variant="outline">{label}</Button>}
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        if (next) {
+          setSelectedScope(null);
+          setFileError(null);
+          setPreviousConsent(false);
+          setScopeRevision((value) => value + 1);
+        }
+        setOpen(next);
+      }}
       locked={operation.pending || operation.unresolved}
     >
       <form
         className="space-y-5"
         onSubmit={(event) => {
           event.preventDefault();
+          if (submitDisabled) return;
           const fields = new FormData(event.currentTarget);
           let body: FormData | undefined;
           if (!operation.unresolved) {
@@ -200,6 +240,29 @@ function UploadMaterial({
             setFileError(null);
             body = new FormData();
             body.append('file', file);
+            if (
+              canAttachTutorPdf &&
+              fields.get('tutorUse') === FICTITIOUS_AZURE_PDF
+            ) {
+              if (!file.name.toLowerCase().endsWith('.pdf')) {
+                setFileError(
+                  new ApiError(
+                    422,
+                    'VALIDATION_FAILED',
+                    'Para usar el tutor con Azure, selecciona un archivo PDF.',
+                    undefined,
+                    [
+                      {
+                        field: 'file',
+                        message: 'Selecciona un PDF con texto.',
+                      },
+                    ],
+                  ),
+                );
+                return;
+              }
+              body.append('tutorUse', FICTITIOUS_AZURE_PDF);
+            }
             if (!source) {
               const selectedActivity =
                 activityId ?? String(fields.get('activityId') ?? '');
@@ -269,6 +332,8 @@ function UploadMaterial({
                   setSelectedScope(
                     scope ? { id: scope.id, title: scope.title } : null,
                   );
+                  setPreviousConsent(false);
+                  setScopeRevision((value) => value + 1);
                 }}
               >
                 <option value="">Toda la clase</option>
@@ -308,23 +373,51 @@ function UploadMaterial({
             required
             error={fileError ?? operation.error}
           />
+          {checkingTutor ? (
+            <p role="status">
+              Comprobando si puedes usar el PDF con el tutor de esta actividad…
+            </p>
+          ) : tutorCheckFailed ? (
+            <div className="space-y-2">
+              <p>
+                No se pudo comprobar la disponibilidad del tutor para esta
+                actividad. Puedes reintentar o continuar con la carga habitual.
+              </p>
+              <LoadState state={tutorScope.state} reload={tutorScope.reload} />
+            </div>
+          ) : null}
+          {canAttachTutorPdf ? (
+            <label
+              key={tutorActivityId}
+              className="flex items-start gap-3 text-sm"
+            >
+              <input
+                type="checkbox"
+                name="tutorUse"
+                data-cy="material-tutor-consent"
+                value={FICTITIOUS_AZURE_PDF}
+                onChange={(event) =>
+                  setPreviousConsent(event.currentTarget.checked)
+                }
+                className="mt-1"
+              />
+              <span>
+                Confirmo que este PDF contiene únicamente datos ficticios y
+                autorizo enviar su texto a Azure OpenAI para que el tutor lo use
+                en esta actividad.
+              </span>
+            </label>
+          ) : null}
         </fieldset>
         <div className="flex flex-wrap gap-3">
-          <Button
-            type="submit"
-            disabled={
-              operation.pending ||
-              (!source &&
-                !activityId &&
-                scopes.state.status !== 'ready' &&
-                !operation.unresolved)
-            }
-          >
+          <Button type="submit" disabled={submitDisabled}>
             {operation.pending
               ? 'Cargando…'
               : operation.unresolved
                 ? 'Comprobar carga'
-                : 'Cargar y procesar'}
+                : ordinaryUpload
+                  ? 'Cargar sin habilitar el tutor de Azure'
+                  : 'Cargar y procesar'}
           </Button>
           <Button
             type="button"
@@ -468,10 +561,12 @@ function MaterialCard({
   source,
   done,
   manage,
+  canAttachTutorPdf,
 }: {
   source: MaterialSource;
   done: () => unknown;
   manage: boolean;
+  canAttachTutorPdf?: boolean;
 }) {
   const [history, setHistory] = useState(false);
   const busy = processing(source.latestJob);
@@ -543,6 +638,7 @@ function MaterialCard({
         {manage && active && source.permissions.replace && !busy ? (
           <UploadMaterial
             classId={source.classId}
+            canAttachTutorPdf={canAttachTutorPdf}
             source={source}
             done={done}
           />
@@ -668,6 +764,10 @@ function MaterialsContent({
   );
   const [pollCycle, setPollCycle] = useState(0);
   const [pollStopped, setPollStopped] = useState(false);
+  const canAttachTutorPdf =
+    materials.state.status === 'ready' &&
+    materials.state.result.canAttachTutorPdf === true &&
+    !!activityId;
   const jobs =
     materials.state.status === 'ready'
       ? materials.state.result.body.data
@@ -710,6 +810,11 @@ function MaterialsContent({
           <UploadMaterial
             classId={classId}
             activityId={activityId}
+            canAttachTutorPdf={
+              activityId && materials.state.status === 'ready'
+                ? canAttachTutorPdf
+                : undefined
+            }
             done={update}
           />
         ) : undefined
@@ -729,6 +834,11 @@ function MaterialsContent({
                 <MaterialCard
                   key={source.id}
                   source={source}
+                  canAttachTutorPdf={
+                    activityId
+                      ? canAttachTutorPdf && source.activityId === activityId
+                      : undefined
+                  }
                   done={update}
                   manage={manage}
                 />

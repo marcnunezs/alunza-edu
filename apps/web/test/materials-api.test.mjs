@@ -99,6 +99,24 @@ test('source download is authenticated and returns the exact bytes without follo
   });
   expect(calls[0].url).toBe(`http://127.0.0.1:4300${contentPath}`);
 });
+test.each([
+  [{ 'X-Alunza-Material-Tutor': 'FICTITIOUS_AZURE_PDF' }, true],
+  [{ 'X-Alunza-Material-Tutor': 'unexpected' }, undefined],
+  [{}, undefined],
+])(
+  'material listing offers the tutor option only with its explicit response capability',
+  async (headers, expected) => {
+    const api = client(
+      async () => new Response(JSON.stringify({ data: [] }), { headers }),
+    );
+    const response = await api.apiRequest(
+      '/api/v1/classes/class/sources',
+      z.object({ data: z.array(z.unknown()) }),
+      { accessToken: 'teacher' },
+    );
+    expect(response.canAttachTutorPdf).toBe(expected);
+  },
+);
 
 test('download rejects arbitrary URLs and revoked sources without reflecting server messages', async () => {
   let calls = 0;

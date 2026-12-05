@@ -10,6 +10,41 @@ export const validEnvironment: NodeJS.ProcessEnv = {
 };
 
 describe('configuration boundary', () => {
+  it('binds demo lesson sources and their allocation to the principal API, database and identity service', () => {
+    const allocation = '2614010a-9caf-41ea-bbe7-000000000001';
+    const source = {
+      exerciseVersionId: '80000000-0000-4000-8000-000000000001',
+      sourceVersionId: '80000000-0000-4000-8000-000000000002',
+    };
+    const principal = {
+      ...validEnvironment,
+      ENVIRONMENT: 'local',
+      HOST: '127.0.0.1',
+      PORT: '4360',
+      DATABASE_URL: validEnvironment.DATABASE_URL!.replace('55322', '23422'),
+      SUPABASE_JWT_ISSUER: 'http://127.0.0.1:23421/auth/v1',
+      SUPABASE_JWKS_URL: 'http://127.0.0.1:23421/auth/v1/.well-known/jwks.json',
+      ALUNZA_PRINCIPAL_AI_ALLOCATION: allocation,
+      ALUNZA_PRINCIPAL_AI_LESSON_SOURCES: JSON.stringify([source]),
+    };
+    expect(loadConfig(principal).principalAiLessonSources).toEqual([source]);
+    expect(() =>
+      loadConfig({ ...principal, ALUNZA_PRINCIPAL_AI_ALLOCATION: undefined }),
+    ).toThrow('ALUNZA_PRINCIPAL_AI_LESSON_SOURCES');
+    expect(() =>
+      loadConfig({ ...principal, ALUNZA_PRINCIPAL_AI_LESSON_SOURCES: '[{}]' }),
+    ).toThrow('ALUNZA_PRINCIPAL_AI_LESSON_SOURCES');
+    for (const changed of [
+      { PORT: '4460' },
+      { DATABASE_URL: validEnvironment.DATABASE_URL },
+      { SUPABASE_JWKS_URL: validEnvironment.SUPABASE_JWKS_URL },
+      { SUPABASE_JWT_ISSUER: validEnvironment.SUPABASE_JWT_ISSUER },
+    ])
+      expect(() => loadConfig({ ...principal, ...changed })).toThrow(
+        'ALUNZA_PRINCIPAL_AI_ALLOCATION',
+      );
+  });
+
   it('uses one help worker by default and allows up to four on the local Azure evaluation tuple', () => {
     expect(loadConfig(validEnvironment).helpWorkerConcurrency).toBe(1);
     expect(() =>

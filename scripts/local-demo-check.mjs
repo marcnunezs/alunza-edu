@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createClient } from '@supabase/supabase-js';
 import pg from 'pg';
 import * as c from '@alunza/contracts';
+import { evaluationProviderFingerprint } from '@alunza/ai';
 import { root, run } from './local.mjs';
 import {
   localDemoTarget,
@@ -393,6 +394,59 @@ async function canonicalCounts(state, recovery) {
   }
 }
 
+export function savedHelpProviders(receipts) {
+  function providerFor(phase) {
+    const providers = new Set();
+    for (const receipt of receipts.filter((item) => item.phase === phase)) {
+      if (receipt.provider === 'AZURE' || receipt.provider === 'TEST') {
+        providers.add(receipt.provider);
+        continue;
+      }
+      // Early unbound TEST calls stored UNSPECIFIED but retained their
+      // phase-specific provider fingerprint. A model name alone is ambiguous.
+      const profile = receipt.configuration;
+      if (receipt.provider === 'UNSPECIFIED' && profile?.fingerprint) {
+        try {
+          if (
+            profile.fingerprint ===
+            evaluationProviderFingerprint({ phase, profile, provider: 'TEST' })
+          ) {
+            providers.add('TEST');
+            continue;
+          }
+        } catch {
+          // Incomplete historical configuration does not establish provenance.
+        }
+      }
+      return 'UNVERIFIED';
+    }
+    return providers.size === 1 ? [...providers][0] : 'UNVERIFIED';
+  }
+  return {
+    embeddings: providerFor('EMBEDDING'),
+    generation: providerFor('GENERATION'),
+  };
+}
+
+async function readSavedHelpProviders(state, feedbackId) {
+  const database = new pg.Client({ connectionString: state.migrationUrl });
+  await database.connect();
+  try {
+    await database.query('BEGIN READ ONLY');
+    const receipts = await database.query(
+      `SELECT receipt.phase, receipt.provider, receipt.configuration
+      FROM app.feedbacks AS feedback
+      JOIN app_private.ai_call_receipts AS receipt ON receipt.help_request_id = feedback.request_id
+      WHERE feedback.id = $1 AND receipt.phase IN ('EMBEDDING', 'GENERATION')
+        AND receipt.state = 'COMPLETED' AND receipt.result IS NOT NULL`,
+      [feedbackId],
+    );
+    return savedHelpProviders(receipts.rows);
+  } finally {
+    await database.end();
+  }
+}
+
 export function runLocalDemoCheck({ readOnly = false, profile = 'demo' } = {}) {
   assert.ok(
     ['demo', 'reproduction'].includes(profile),
@@ -466,12 +520,13 @@ async function checkDemoHistory(readOnly, target, recovery, disposable) {
       auth: 'local-real',
       database: 'local-real',
       runner: 'Docker',
-      embeddings: 'TEST',
-      generation: 'TEST',
+      embeddings: 'UNVERIFIED',
+      generation: 'UNVERIFIED',
     },
     limits: [
       'HTTP smoke; no browser or remote acceptance',
       'Read-only refreshes Auth sessions but issues no domain mutation requests',
+      'AI provider labels describe completed query embedding and generation receipts for the saved feedback. A read-only check requests no new help.',
     ],
   };
   let snapshot;
@@ -955,6 +1010,10 @@ async function checkDemoHistory(readOnly, target, recovery, disposable) {
       hash(teacherHelp.feedback.help),
       snapshot.feedbackDigest,
       'LOCAL_DEMO_HELP_CHANGED',
+    );
+    Object.assign(
+      report.providers,
+      await readSavedHelpProviders(state, snapshot.feedbackId),
     );
     const original = await request(
       'teacher',
